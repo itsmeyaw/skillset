@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import type { ResolvedMcp } from "../mcp-inputs.ts";
 import type { Agent } from "./agent.ts";
+import type { Env } from "../user-skillset.ts";
+import { configHome } from "./config-home.ts";
 import { toLaunch } from "./launch.ts";
 
 // Roo Code docs, "Using System Environment Variables in Arguments" (https://docs.roocode.com/features/mcp/using-mcp-in-roo):
@@ -27,13 +29,11 @@ export const rooEntry = (resolved: ResolvedMcp) => {
 // Roo Code docs, "Configuring MCP Servers": .roo/mcp.json per project; the global mcp_settings.json lives in the
 // extension's VS Code globalStorage (src/shared/globalFileNames.ts, publisher RooVeterinaryInc, name roo-cline).
 // shortcut: only stable VS Code with default storage; Insiders, VSCodium and a custom storage path are not found, revisit on request.
-export const rooGlobalFile = (home: string, platform: string) =>
+export const rooGlobalFile = (home: string, platform: string, env: Env) =>
   join(
     platform === "darwin"
       ? join(home, "Library", "Application Support")
-      : platform === "win32"
-        ? join(home, "AppData", "Roaming")
-        : join(home, ".config"),
+      : configHome(home, platform, env),
     "Code",
     "User",
     "globalStorage",
@@ -45,11 +45,11 @@ export const rooGlobalFile = (home: string, platform: string) =>
 export const roo: Agent = {
   id: "roo",
   name: "Roo Code",
-  file: (scope, { paths }) =>
+  file: (scope, { paths, env }) =>
     Effect.succeed(
       scope === "project"
         ? join(paths.cwd, ".roo", "mcp.json")
-        : rooGlobalFile(paths.home, process.platform),
+        : rooGlobalFile(paths.home, process.platform, env),
     ),
   keyPath: ["mcpServers"],
   entry: rooEntry,
