@@ -91,25 +91,24 @@ const argumentTokens = (
 };
 
 // ADR 0008: two declarations of one input merge conservatively, so a secret is never downgraded
-// (and then keeps no default) and a required input stays required. Other fields: the first wins.
+// (and then keeps no default) and a required input stays required. An env declaration wins the
+// kind and the other fields, or the Agent would never get the env var. Other fields: the first wins.
 // shortcut: a clash between two arguments is merged silently, report it when it confuses curators.
 const collectInputs = (entryName: string) => {
   const declared = new Map<string, { kind: Input["kind"]; from: RegistryVariable }>();
   const declare = (kind: Input["kind"]) => (name: string, from: RegistryVariable) => {
     const first = declared.get(name);
-    declared.set(
-      name,
-      first === undefined
-        ? { kind, from }
-        : {
-            kind: first.kind,
-            from: {
-              ...first.from,
-              isSecret: first.from.isSecret || from.isSecret,
-              isRequired: first.from.isRequired || from.isRequired,
-            },
-          },
-    );
+    if (first === undefined) return void declared.set(name, { kind, from });
+    const [winner, other] =
+      first.kind !== "env" && kind === "env" ? [{ kind, from }, first] : [first, { kind, from }];
+    declared.set(name, {
+      kind: winner.kind,
+      from: {
+        ...winner.from,
+        isSecret: winner.from.isSecret || other.from.isSecret,
+        isRequired: winner.from.isRequired || other.from.isRequired,
+      },
+    });
   };
   const inputs = () =>
     [...declared].map(([name, { kind, from }]) => declaration(entryName, kind, name, from));

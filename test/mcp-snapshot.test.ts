@@ -1,5 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { toLaunch } from "../src/agents/launch.ts";
+import { resolveMcp } from "../src/mcp-inputs.ts";
 import { launchChoices, snapshotRegistryEntry } from "../src/mcp-snapshot.ts";
 import { packageArgv } from "../src/mcp-entry.ts";
 import type { RegistryServer } from "../src/registry.ts";
@@ -415,5 +417,49 @@ it.effect.each([
     const { launch } = yield* snapshot({ packages: [pkg] });
     assert.strictEqual(launch.type, "package");
     if (launch.type === "package") assert.deepStrictEqual(packageArgv(launch), argv);
+  }),
+);
+
+it.effect("an env var and an argument variable of one name stay one env input", () =>
+  Effect.gen(function* () {
+    const entry = yield* snapshot({
+      packages: [
+        {
+          registryType: "npm",
+          identifier: "x",
+          version: "1.0.0",
+          packageArguments: [{ type: "positional", valueHint: "FOO", isRequired: true }],
+          environmentVariables: [{ name: "FOO", isRequired: true, isSecret: true }],
+          ...stdio,
+        },
+      ],
+    });
+    assert.deepStrictEqual(
+      entry.inputs?.map(({ name, kind }) => [name, kind]),
+      [["FOO", "env"]],
+    );
+    const launch = toLaunch(resolveMcp(entry), (name) => `$${name}`);
+    assert.deepStrictEqual(launch.type === "stdio" && launch.env, { FOO: "$FOO" });
+    assert.deepStrictEqual(launch.type === "stdio" && launch.args, ["x@1.0.0", "$FOO"]);
+  }),
+);
+
+it.effect("an env var declared after an argument variable keeps its fixed default", () =>
+  Effect.gen(function* () {
+    const entry = yield* snapshot({
+      packages: [
+        {
+          registryType: "npm",
+          identifier: "x",
+          version: "1.0.0",
+          packageArguments: [{ type: "positional", valueHint: "MODE", isRequired: true }],
+          environmentVariables: [{ name: "MODE", value: "fast" }],
+          ...stdio,
+        },
+      ],
+    });
+    assert.deepStrictEqual(entry.inputs, [
+      { name: "MODE", kind: "env", required: true, default: "fast" },
+    ]);
   }),
 );
