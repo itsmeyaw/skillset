@@ -34,7 +34,7 @@ it.effect("mcp add stores a manual local server as an argument list", () =>
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
 
-it.effect("mcp add stores a manual remote server with declared env and headers", () =>
+it.effect("mcp add stores a manual remote server with declared headers", () =>
   Effect.gen(function* () {
     const { file, read } = yield* setup();
     const result = yield* runCli([
@@ -47,8 +47,6 @@ it.effect("mcp add stores a manual remote server with declared env and headers",
       "https://mcp.example.com/mcp",
       "--header",
       "X-Api-Key",
-      "--env",
-      "DOCS_REGION",
     ]);
     assert.strictEqual(result.code, 0);
     assert.deepStrictEqual((yield* read).mcp, [
@@ -60,10 +58,7 @@ it.effect("mcp add stores a manual remote server with declared env and headers",
           url: "https://mcp.example.com/mcp",
           headers: [{ name: "X-Api-Key", value: "{X-Api-Key}" }],
         },
-        inputs: [
-          { name: "X-Api-Key", kind: "variable", required: true, secret: true },
-          { name: "DOCS_REGION", kind: "env", required: true, secret: true },
-        ],
+        inputs: [{ name: "X-Api-Key", kind: "variable", required: true, secret: true }],
       },
     ]);
     const listed = yield* runCli(["ls", "--set", file]);
@@ -158,6 +153,12 @@ it.effect.each([
   { args: ["--url", "https://a.example/mcp", "--", "cmd"], message: "not both" },
   { args: ["--header", "X-Key", "--", "cmd"], message: "--header requires --url" },
   { args: ["--env", "bad name", "--", "cmd"], message: "bad name" },
+  { args: ["--env", "A", "--env", "A", "--", "cmd"], message: "Duplicate --env name" },
+  {
+    args: ["--header", "T", "--header", "T", "--url", "https://a.example/mcp"],
+    message: "Duplicate --header name",
+  },
+  { args: ["--url", "https://a.example/mcp", "--env", "X"], message: "--env applies to a command" },
 ])("mcp add rejects $args", ({ args, message }) =>
   Effect.gen(function* () {
     const { file, fs } = yield* setup();

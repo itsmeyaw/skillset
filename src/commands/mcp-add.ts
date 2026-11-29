@@ -19,6 +19,8 @@ const checkInputNames = (flag: string, names: ReadonlyArray<string>, pattern: Re
       );
     if (!pattern.test(name)) return fail(`Invalid --${flag} name "${name}".`);
   }
+  const duplicate = names.find((name, index) => names.indexOf(name) !== index);
+  if (duplicate !== undefined) return fail(`Duplicate --${flag} name "${duplicate}".`);
   return Effect.void;
 };
 
@@ -108,6 +110,8 @@ const addEntry = Effect.fn(function* (
   if (url._tag === "Some" && command.length > 0)
     return yield* fail("Use either a command after -- or --url, not both.");
   if (url._tag === "None" && header.length > 0) return yield* fail("--header requires --url.");
+  if (url._tag === "Some" && env.length > 0)
+    return yield* fail("--env applies to a command server; a remote server takes --header.");
   if (url._tag === "Some" && !url.value.startsWith("https://"))
     return yield* fail("MCP server URLs must use HTTPS.");
   const inputs = [
