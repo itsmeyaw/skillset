@@ -762,6 +762,27 @@ it.effect("add preserves an uppercase SHA while resolving its lowercase Pin", ()
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
 
+it.effect("add pins an uppercase #SHA to its lowercase commit", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dir = yield* fs.makeTempDirectoryScoped();
+    const file = `${dir}/skillset.json`;
+    const source = `owner/repo#${"A".repeat(40)}`;
+    const calls: Array<string> = [];
+    const result = yield* runCli(["skill", "add", source, "-s", "alpha", "--set", file], {
+      upstream: {
+        calls,
+        skills: { [JSON.stringify(["https://github.com/owner/repo.git", commit])]: ["alpha"] },
+      },
+    });
+    assert.strictEqual(result.code, 0);
+    assert.deepStrictEqual(JSON.parse(yield* fs.readFileString(file)).skills, [
+      { name: "alpha", source, commit },
+    ]);
+    assert.notInclude(calls, "resolveRefs");
+  }).pipe(Effect.provide(NodeFileSystem.layer)),
+);
+
 for (const source of [
   "owner/repo@grilling",
   "owner/repo#dev@grilling",

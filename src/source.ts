@@ -25,6 +25,10 @@ const decodeRef = (ref: string | undefined): string | undefined => {
   }
 };
 
+// Spec #1, Source parsing: a Pin is lowercase hexadecimal, whichever form typed it.
+const normalizeRef = (ref: string | undefined): string | undefined =>
+  ref !== undefined && PIN_PATTERN.test(ref.toLowerCase()) ? ref.toLowerCase() : ref;
+
 // RFC 3986 §3: parse HTTP Sources as URLs before classifying their paths.
 const validateHttpSource = (source: string): { readonly error: string } | undefined => {
   if (/^https?:\/\//iu.test(source)) {
@@ -98,8 +102,7 @@ const parsePinned = (source: string): ParsedSource | undefined => {
       stored: source,
       remote: githubRemote(pinned[1]!),
       displayRemote: pinned[1]!,
-      // Spec #1, Skillset file format: Pins use lowercase hexadecimal.
-      ref: PIN_PATTERN.test(pinned[2]!.toLowerCase()) ? pinned[2]!.toLowerCase() : pinned[2],
+      ref: normalizeRef(pinned[2]),
       fixed: true,
       skill: undefined,
     };
@@ -117,7 +120,7 @@ const parseRemote = (source: string): ParsedSource | undefined => {
     return {
       stored: source,
       remote: remote[1]!,
-      ref: decodeRef(remote[2]),
+      ref: normalizeRef(decodeRef(remote[2])),
       fixed: false,
       skill: undefined,
     };
@@ -135,7 +138,7 @@ const parseShorthand = (source: string): ParsedSource | { readonly error: string
     stored: source,
     remote: githubRemote(match[1]!),
     displayRemote: match[1]!,
-    ref: decodeRef(match[2]),
+    ref: normalizeRef(decodeRef(match[2])),
     fixed: false,
     skill: undefined,
   };
