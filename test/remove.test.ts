@@ -76,7 +76,7 @@ it.effect("cancelling interactive remove preserves the Skillset", () =>
       keys: [key("escape")],
     });
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
     assert.strictEqual(yield* fs.readFileString(file), original);
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );

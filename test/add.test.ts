@@ -372,7 +372,7 @@ it.effect("Ctrl+C cancels the Source prompt", () =>
     const ctrlC = { ...key("c"), key: { ...key("c").key, ctrl: true } };
     const result = yield* runCli(["add"], { tty: true, keys: [ctrlC] });
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
   }),
 );
 
@@ -428,7 +428,7 @@ it.effect("cancelling interactive add leaves the file absent", () =>
       upstream,
     });
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
     assert.isFalse(yield* fs.exists(file));
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
@@ -1257,7 +1257,7 @@ it.effect("cancelling the retry prompt exits 130 without writing earlier Skill E
       upstream,
     });
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
     assert.include(result.err, "Warning: Ref HEAD not found in bad/repo");
     assert.isFalse(yield* fs.exists(file));
   }).pipe(Effect.provide(NodeFileSystem.layer)),

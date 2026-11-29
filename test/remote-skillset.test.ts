@@ -218,7 +218,7 @@ it.effect("quitting the Remote Skillset confirmation reports cancellation", () =
       fetch: fetchResponse(response),
     });
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
   }),
 );
 
