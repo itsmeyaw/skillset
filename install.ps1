@@ -1,6 +1,6 @@
 # Install Skillset. Needs Node.js >= 22.20.0, npm and git.
 #   irm https://skillset.itsmeyaw.id/install.ps1 | iex
-# Pin a version: $env:SKILLSET_VERSION = '0.4.1'; irm <url> | iex
+# Pin a version: $env:SKILLSET_VERSION = 'x.y.z'; irm <url> | iex
 # Everything is inside one script block, so a truncated download runs nothing.
 # npm.cmd and skillset.cmd are called by name: the .ps1 shims fail under the default Restricted execution policy.
 

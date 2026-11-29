@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install Skillset. Needs Node.js >= 22.20.0, npm and git.
 #   curl -fsSL https://skillset.itsmeyaw.id/install.sh | sh
-# Pin a version: curl -fsSL <url> | SKILLSET_VERSION=0.4.1 sh
+# Pin a version: curl -fsSL <url> | SKILLSET_VERSION=x.y.z sh
 # Everything is inside main, called on the last line, so a truncated download runs nothing.
 
 main() {
@@ -63,7 +63,7 @@ main() {
   # shortcut: $SHELL is the login shell, not always the running one, so the hint can be wrong; upgrade if users report it.
   case ${SHELL:-} in
     */bash)
-      echo "  skillset --completions bash >> ~/.bashrc"
+      echo "  grep -q '###-begin-skillset-completions-###' ~/.bashrc 2>/dev/null || skillset --completions bash >> ~/.bashrc"
       ;;
     */zsh)
       echo "  mkdir -p ~/.zsh/completions && skillset --completions zsh > ~/.zsh/completions/_skillset"
