@@ -24,6 +24,8 @@ const fail = (message: string) => Effect.fail(new CliMessageError({ message }));
 export type RegistryPicker = Pick<Prompter, "searchTerm" | "registryServer" | "launchChoice">;
 
 const MIN_SEARCH_LENGTH = 3;
+// A Registry that keeps returning pages of inactive servers must not keep a search paging forever.
+const MAX_INACTIVE_PAGES = 50;
 
 const usage = "Usage: skillset mcp add <registry-name>[@version] (a search needs a terminal)";
 
@@ -52,6 +54,7 @@ const searchServer = (base: string, picker: RegistryPicker) =>
       return yield* fail(`Search term must be at least ${MIN_SEARCH_LENGTH} characters.`);
     const found: Array<RegistryServer> = [];
     let cursor: string | undefined;
+    let inactivePages = 0;
     for (;;) {
       const next = yield* listServers(base, { search: term, cursor });
       found.push(
@@ -61,7 +64,13 @@ const searchServer = (base: string, picker: RegistryPicker) =>
       if (found.length === 0 && cursor === undefined)
         return yield* fail(`No servers match "${term}" in Registry ${base}.`);
       // A page of inactive servers shows nothing to pick, so keep paging.
-      if (found.length === 0) continue;
+      if (found.length === 0) {
+        if (++inactivePages >= MAX_INACTIVE_PAGES)
+          return yield* fail(
+            `Registry ${base} returned no active server in ${MAX_INACTIVE_PAGES} pages matching "${term}".`,
+          );
+        continue;
+      }
       const names = found.map((server) => server.name);
       const chosen = yield* picker.registryServer(names, cursor !== undefined);
       if (chosen !== undefined) return found[names.indexOf(chosen)]!;
@@ -137,7 +146,7 @@ const keepEnvNames = (previous: McpEntry, next: McpEntry): McpEntry =>
           const env = previous.inputs?.find(
             (old) => old.name === input.name && old.kind === input.kind,
           )?.env;
-          return env !== undefined && input.env !== undefined ? { ...input, env } : input;
+          return env !== undefined ? { ...input, env } : input;
         }),
       };
 
@@ -153,7 +162,10 @@ export const renewSnapshot = (entry: McpEntry) =>
     const { origin, launch } = entry;
     // A command launch has no Registry package or remote to renew.
     if (origin === undefined || launch.type === "command") return { skip: "manual" };
-    const found = yield* activeServer(origin.registry, origin.name, "latest").pipe(Effect.result);
+    // A hand-edited or shared file may hold a URL that `mcp add` would never have stored.
+    const base = yield* registryBase(origin.registry).pipe(Effect.result);
+    if (base._tag === "Failure") return { failed: base.failure.message };
+    const found = yield* activeServer(base.success, origin.name, "latest").pipe(Effect.result);
     if (found._tag === "Failure") return { failed: found.failure.message };
     const server = found.success;
     if (server.version === origin.version) return { skip: "current" };
@@ -163,7 +175,7 @@ export const renewSnapshot = (entry: McpEntry) =>
         failed: `${server.name} ${server.version} no longer offers an ${describeKind(launch)}`,
       };
     const snapshot = yield* snapshotRegistryEntry({
-      registry: origin.registry,
+      registry: base.success,
       server,
       choice,
       name: entry.name,
