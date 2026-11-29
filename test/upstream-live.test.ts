@@ -84,6 +84,36 @@ it("rejects the executable git ext transport", async () => {
   }
 });
 
+it("rejects other git remote helpers without running them", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "skillset-helper-"));
+  const previousPath = process.env.PATH;
+  try {
+    const marker = join(cwd, "executed");
+    await writeFile(join(cwd, "git-remote-helper"), `#!/bin/sh\nprintf ran > '${marker}'\n`, {
+      mode: 0o755,
+    });
+    process.env.PATH = `${cwd}:${previousPath}`;
+    const errors = await Effect.runPromise(
+      Upstream.use((upstream) =>
+        upstream.withSession((session) =>
+          Effect.all([
+            upstream.resolveRefs("helper::/tmp/x", [undefined]).pipe(Effect.flip),
+            session.list("helper::/tmp/x", "a".repeat(40)).pipe(Effect.flip),
+          ]),
+        ),
+      ).pipe(Effect.provide(Layer.provide(UpstreamLive, NodeServices.layer))),
+    );
+    expect(errors.map((error) => error.message)).toEqual([
+      "Unsupported Git transport: helper",
+      "Unsupported Git transport: helper",
+    ]);
+    await expect(access(marker)).rejects.toThrow(/ENOENT/);
+  } finally {
+    process.env.PATH = previousPath;
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 it("lists and installs a pinned source", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "skillset-source-"));
   const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();

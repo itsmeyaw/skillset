@@ -29,6 +29,12 @@ const decodeRef = (ref: string | undefined): string | undefined => {
 const normalizeRef = (ref: string | undefined): string | undefined =>
   ref !== undefined && PIN_PATTERN.test(ref.toLowerCase()) ? ref.toLowerCase() : ref;
 
+// gitremote-helpers(7): any `<helper>::<address>` runs git-remote-<helper>, e.g. ext:: runs a command.
+export const unsupportedTransport = (source: string): { readonly error: string } | undefined => {
+  const helper = /^([^\s/:@]+)::/u.exec(source);
+  return helper ? { error: `Unsupported Git transport: ${helper[1]!.toLowerCase()}` } : undefined;
+};
+
 // RFC 3986 §3: parse HTTP Sources as URLs before classifying their paths.
 const validateHttpSource = (source: string): { readonly error: string } | undefined => {
   if (/^https?:\/\//iu.test(source)) {
@@ -146,8 +152,8 @@ const parseShorthand = (source: string): ParsedSource | { readonly error: string
 
 // Spec #1, Source parsing module: retain the typed Source and separate the lookup ref.
 export const parseSource = (source: string): ParsedSource | { readonly error: string } => {
-  // git-remote-ext(1): ext:: executes an arbitrary helper command.
-  if (/^ext::/iu.test(source)) return { error: "Unsupported Git transport: ext" };
+  const transport = unsupportedTransport(source);
+  if (transport) return transport;
   // Spec #1, User Story 12: local paths cannot be pinned to a remote commit.
   if (/^(?:\.{1,2}(?:[/\\]|$)|~(?:[/\\]|$)|[/\\]|[a-z]:[/\\]|file:)/iu.test(source)) {
     return { error: "Local paths cannot be pinned; use a remote Git Source." };

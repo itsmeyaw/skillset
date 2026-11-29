@@ -148,22 +148,25 @@ it.effect("a tree URL with a full SHA still checks for a longer ref", () =>
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
 
-it.effect("add rejects the executable Git transport before calling Upstream", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const dir = yield* fs.makeTempDirectoryScoped();
-    const calls: Array<string> = [];
-    const result = yield* runCli(
-      ["skill", "add", "ext::helper", "--all", "--set", `${dir}/set.json`],
-      {
+for (const [source, helper] of [
+  ["ext::helper", "ext"],
+  ["helper::/tmp/x", "helper"],
+  ["fd::3", "fd"],
+] as const) {
+  it.effect(`add rejects the ${helper} Git transport before calling Upstream`, () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const calls: Array<string> = [];
+      const result = yield* runCli(["skill", "add", source, "--all", "--set", `${dir}/set.json`], {
         upstream: { calls },
-      },
-    );
-    assert.strictEqual(result.code, 1);
-    assert.include(result.err.join("\n"), "Unsupported Git transport: ext");
-    assert.deepStrictEqual(calls, []);
-  }).pipe(Effect.provide(NodeFileSystem.layer)),
-);
+      });
+      assert.strictEqual(result.code, 1);
+      assert.include(result.err.join("\n"), `Unsupported Git transport: ${helper}`);
+      assert.deepStrictEqual(calls, []);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+}
 
 // ADR 0003: add only edits the file unless installation is requested.
 it.effect("add -s writes without installing", () =>
