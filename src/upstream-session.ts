@@ -1,4 +1,4 @@
-import { Console, Effect, Scope } from "effect";
+import { Console, Deferred, Effect, Scope } from "effect";
 import { missingSkillsMessage, UpstreamError } from "./errors.ts";
 import { parseSource } from "./source.ts";
 import { type InstallChoices, type InstallOutcome, type UpstreamSession } from "./upstream.ts";
@@ -19,14 +19,25 @@ export const withUpstreamSession = <Handle extends Source, A, E, R>(
   Effect.scoped(
     Effect.gen(function* () {
       const scope = yield* Effect.scope;
-      const cache = new Map<string, Handle>();
+      // In-flight fetches are shared, so concurrent lookups of one remote clone it once.
+      const cache = new Map<string, Deferred.Deferred<Handle, UpstreamError>>();
       const getScoped = Effect.fn("Upstream.source")(function* (remote: string, commit: string) {
-        const key = JSON.stringify([remote, commit]);
+        // `owner/repo` and `https://github.com/owner/repo` differ only by the `.git` suffix.
+        const key = JSON.stringify([remote.replace(/\.git$/u, ""), commit]);
         const cached = cache.get(key);
-        if (cached) return cached;
-        const source = yield* fetch(remote, commit);
-        cache.set(key, source);
-        return source;
+        if (cached) return yield* Deferred.await(cached);
+        const pending = Deferred.makeUnsafe<Handle, UpstreamError>();
+        cache.set(key, pending);
+        yield* fetch(remote, commit).pipe(
+          // A failed fetch must not stay cached, or a retry would replay the error.
+          Effect.onError(() =>
+            Effect.sync(() => {
+              if (cache.get(key) === pending) cache.delete(key);
+            }),
+          ),
+          Deferred.into(pending),
+        );
+        return yield* Deferred.await(pending);
       });
       const get = (remote: string, commit: string) =>
         getScoped(remote, commit).pipe(Scope.provide(scope));
@@ -75,7 +86,20 @@ export const withUpstreamSession = <Handle extends Source, A, E, R>(
           const skipped: Array<InstallOutcome["skipped"][number]> = [];
           const failed: Array<InstallOutcome["failed"][number]> = [];
           for (const group of checked) {
-            const result = yield* write(group.source, group.names, choices);
+            // A thrown write becomes a failed target, so earlier groups stay reported.
+            const result = yield* write(group.source, group.names, choices).pipe(
+              Effect.catchTag("UpstreamError", ({ message }) =>
+                Effect.succeed<InstallOutcome>({
+                  installed: [],
+                  skipped: [],
+                  failed: group.names.map((skill) => ({
+                    skill,
+                    agent: choices.agents?.join(", ") ?? "all",
+                    message,
+                  })),
+                }),
+              ),
+            );
             installed.push(...result.installed.map(({ skill, agent }) => ({ skill, agent })));
             skipped.push(
               ...result.skipped.map(({ skill, agent, reason }) => ({ skill, agent, reason })),

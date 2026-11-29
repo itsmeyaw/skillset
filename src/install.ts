@@ -26,10 +26,20 @@ const installSkills = Effect.fn("installSkills")(function* (
     .map((skillEntry) => skillEntry.name);
   if (names.length > 0) yield* Console.log(`Installed ${names.join(", ")}`);
   // Spec #1, User Story 41: stop on the first failed write without rollback.
-  if (result.failed.length > 0)
+  if (result.failed.length > 0) {
+    const attempted = new Set(
+      [...result.installed, ...result.skipped, ...result.failed].map((target) => target.skill),
+    );
+    const notAttempted = plan.skillEntries
+      .filter((skillEntry) => !attempted.has(skillEntry.name))
+      .map((skillEntry) => skillEntry.name);
     return yield* new UpstreamError({
-      message: result.failed.map((failure) => failure.message).join("; "),
+      message: [
+        ...result.failed.map((failure) => failure.message),
+        ...(notAttempted.length > 0 ? [`not attempted: ${notAttempted.join(", ")}`] : []),
+      ].join("; "),
     });
+  }
 });
 
 // ADR 0007: skills install through the batch skills install, MCP Entries through each Agent;
