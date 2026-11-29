@@ -1,6 +1,13 @@
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
+import { entryText } from "./entry-text.ts";
 import { CliMessageError } from "./errors.ts";
-import { ENV_NAME_PATTERN, MCP_NAME_PATTERN, type McpEntry, ociVersion } from "./mcp-entry.ts";
+import {
+  ENV_NAME_PATTERN,
+  MCP_NAME_PATTERN,
+  PLACEHOLDER_PATTERN,
+  type McpEntry,
+  ociVersion,
+} from "./mcp-entry.ts";
 import { defaultEnvVarName, toEnvVarName } from "./mcp-inputs.ts";
 import type {
   RegistryInput,
@@ -11,6 +18,8 @@ import type {
 } from "./registry.ts";
 
 type Input = NonNullable<McpEntry["inputs"]>[number];
+type Declare = (name: string, from: RegistryVariable) => void;
+type Collected = ReturnType<typeof collectInputs>;
 
 // Spec #37, User Story 11: a server offers packages and remotes; the curator keeps exactly one.
 export type LaunchChoice =
@@ -53,24 +62,39 @@ const declaration = (
 ): Input => ({
   name,
   kind,
+  // An empty description says nothing, so it counts as absent.
   ...(from.description ? { description: from.description } : {}),
   ...(from.isRequired ? { required: true } : {}),
   ...(from.isSecret ? { secret: true } : {}),
   ...(from.format !== undefined && FORMATS.includes(from.format)
     ? { format: from.format as NonNullable<Input["format"]> }
     : {}),
-  ...(!from.isSecret && from.default ? { default: from.default } : {}),
+  // An empty default is kept so checkTexts rejects it: it cannot be stored, and dropping it would change the server.
+  ...(!from.isSecret && from.default !== undefined ? { default: from.default } : {}),
   ...(from.choices?.length ? { choices: from.choices } : {}),
   ...(from.isSecret && kind === "variable" ? { env: defaultEnvVarName(entryName, name) } : {}),
   // The Agent keeps the real name as the key; only the reference needs a valid identifier.
   ...(kind === "env" && !ENV_NAME_PATTERN.test(name) ? { env: toEnvVarName(name) } : {}),
 });
 
+// A `{name}` the Registry never declared still needs an input, or it reaches the Agent as literal text.
+// ADR 0008: a header value is where tokens go, so an input inferred there is secret and stays an env reference.
+const declareUndeclared = (
+  text: string,
+  collected: Collected,
+  declare: Declare,
+  isSecret = false,
+) => {
+  for (const [, name] of text.matchAll(PLACEHOLDER_PATTERN))
+    if (!collected.has(name!)) declare(name!, { isRequired: true, isSecret });
+};
+
 // ADR 0006: arguments become token lists; each `{var}` template stays and its variable becomes an input.
 // shortcut: isRepeated arguments appear once, add more tokens in the Skillset file by hand.
 const argumentTokens = (
   argument: RegistryInput,
-  declare: (name: string, from: RegistryVariable) => void,
+  collected: Collected,
+  declare: Declare,
 ): ReadonlyArray<string> => {
   const named = argument.type === "named";
   if (!named && argument.type !== "positional")
@@ -86,34 +110,36 @@ const argumentTokens = (
     if (!hint) throw new Unsupported("A positional argument has neither a value nor a hint.");
     declare(hint, argument);
     value = `{${hint}}`;
-  } else for (const [name, from] of Object.entries(argument.variables ?? {})) declare(name, from);
+  } else {
+    for (const [name, from] of Object.entries(argument.variables ?? {})) declare(name, from);
+    declareUndeclared(value, collected, declare);
+  }
   return named ? [argument.name!, value] : [value];
 };
 
 // ADR 0008: two declarations of one input merge conservatively, so a secret is never downgraded
-// (and then keeps no default) and a required input stays required. Other fields: the first wins.
+// (and then keeps no default) and a required input stays required. An env declaration wins the
+// kind and the other fields, or the Agent would never get the env var. Other fields: the first wins.
 // shortcut: a clash between two arguments is merged silently, report it when it confuses curators.
 const collectInputs = (entryName: string) => {
   const declared = new Map<string, { kind: Input["kind"]; from: RegistryVariable }>();
   const declare = (kind: Input["kind"]) => (name: string, from: RegistryVariable) => {
     const first = declared.get(name);
-    declared.set(
-      name,
-      first === undefined
-        ? { kind, from }
-        : {
-            kind: first.kind,
-            from: {
-              ...first.from,
-              isSecret: first.from.isSecret || from.isSecret,
-              isRequired: first.from.isRequired || from.isRequired,
-            },
-          },
-    );
+    if (first === undefined) return void declared.set(name, { kind, from });
+    const [winner, other] =
+      first.kind !== "env" && kind === "env" ? [{ kind, from }, first] : [first, { kind, from }];
+    declared.set(name, {
+      kind: winner.kind,
+      from: {
+        ...winner.from,
+        isSecret: winner.from.isSecret || other.from.isSecret,
+        isRequired: winner.from.isRequired || other.from.isRequired,
+      },
+    });
   };
   const inputs = () =>
     [...declared].map(([name, { kind, from }]) => declaration(entryName, kind, name, from));
-  return { inputs, declare };
+  return { inputs, declare, has: (name: string) => declared.has(name) };
 };
 
 const withInputs = (inputs: ReadonlyArray<Input>) => (inputs.length > 0 ? { inputs } : {});
@@ -149,15 +175,18 @@ const packageEntry = (
   const version = pkg.version ?? (pkg.registryType === "oci" ? ociVersion(pkg.identifier) : "");
   if (!version || version === "latest")
     throw new Unsupported(`Package ${pkg.identifier} names no exact version.`);
-  const { inputs, declare } = collectInputs(entryName);
+  const collected = collectInputs(entryName);
+  const { inputs, declare } = collected;
   const tokens = (arguments_: ReadonlyArray<RegistryInput> | null | undefined) =>
-    (arguments_ ?? []).flatMap((argument) => argumentTokens(argument, declare("variable")));
+    (arguments_ ?? []).flatMap((argument) =>
+      argumentTokens(argument, collected, declare("variable")),
+    );
   const runtimeArguments = tokens(pkg.runtimeArguments);
   const packageArguments = tokens(pkg.packageArguments);
   for (const env of pkg.environmentVariables ?? []) {
     if (!env.name) throw new Unsupported("An environment variable has no name.");
     // shortcut: an env value with a {var} template is rejected, store such a server by hand.
-    if (env.value !== undefined && /\{[^{}]+\}/u.test(env.value))
+    if (env.value !== undefined && new RegExp(PLACEHOLDER_PATTERN).test(env.value))
       throw new Unsupported(`Environment variable ${env.name} uses a templated value.`);
     declare("env")(
       env.name,
@@ -203,15 +232,20 @@ const remoteEntry = (
 ): Pick<McpEntry, "launch" | "inputs"> => {
   const unsupported = unsupportedRemote(remote);
   if (unsupported !== undefined) throw new Unsupported(unsupported);
-  const { inputs, declare } = collectInputs(entryName);
+  const collected = collectInputs(entryName);
+  const { inputs, declare } = collected;
   const variable = declare("variable");
   for (const [name, from] of Object.entries(remote.variables ?? {})) variable(name, from);
   const headers = (remote.headers ?? []).map((header) => {
     if (!header.name) throw new Unsupported("A header has no name.");
     if (header.value === undefined) variable(header.name, header);
-    else for (const [name, from] of Object.entries(header.variables ?? {})) variable(name, from);
+    else {
+      for (const [name, from] of Object.entries(header.variables ?? {})) variable(name, from);
+      declareUndeclared(header.value, collected, variable, true);
+    }
     return { name: header.name, value: header.value ?? `{${header.name}}` };
   });
+  declareUndeclared(remote.url, collected, variable);
   return {
     launch: {
       type: "remote",
@@ -223,6 +257,31 @@ const remoteEntry = (
   };
 };
 
+const isEntryText = Schema.is(entryText);
+
+// The Skillset file accepts only entryText, so say which Registry text it rejects before the write does.
+const checkTexts = ({ launch, inputs }: McpEntry, server: string) => {
+  const texts: Array<[string, string | undefined]> = [];
+  if (launch.type === "package") {
+    texts.push(["runtime hint", launch.runtimeHint]);
+    for (const text of launch.runtimeArguments ?? []) texts.push(["runtime argument", text]);
+    for (const text of launch.packageArguments ?? []) texts.push(["package argument", text]);
+  } else if (launch.type === "remote") {
+    texts.push(["URL", launch.url]);
+    for (const { name, value } of launch.headers ?? []) texts.push([`header ${name}`, value]);
+  }
+  for (const input of inputs ?? []) {
+    const at = `input ${input.name}`;
+    texts.push([`${at} description`, input.description], [`${at} default`, input.default]);
+    for (const choice of input.choices ?? []) texts.push([`${at} choice`, choice]);
+  }
+  for (const [field, text] of texts)
+    if (text !== undefined && !isEntryText(text))
+      throw new Unsupported(
+        `Server ${server} has a ${field} that is empty or holds a control or bidirectional control character (a newline, for example).`,
+      );
+};
+
 // Spec #37, Modules: a pure snapshot of one chosen launch option, plus the Registry origin.
 export const snapshotRegistryEntry = (input: {
   readonly registry: string;
@@ -232,7 +291,7 @@ export const snapshotRegistryEntry = (input: {
 }) =>
   Effect.try({
     try: (): McpEntry => {
-      return {
+      const entry: McpEntry = {
         name: input.name,
         ...(input.choice.kind === "remote"
           ? remoteEntry(input.choice.remote, input.name)
@@ -243,6 +302,8 @@ export const snapshotRegistryEntry = (input: {
           version: input.server.version,
         },
       };
+      checkTexts(entry, input.server.name);
+      return entry;
     },
     catch: (error) =>
       new CliMessageError({

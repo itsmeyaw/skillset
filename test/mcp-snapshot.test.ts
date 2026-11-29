@@ -1,5 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { toLaunch } from "../src/agents/launch.ts";
+import { resolveMcp } from "../src/mcp-inputs.ts";
 import { launchChoices, snapshotRegistryEntry } from "../src/mcp-snapshot.ts";
 import { packageArgv } from "../src/mcp-entry.ts";
 import type { RegistryServer } from "../src/registry.ts";
@@ -401,6 +403,21 @@ it.effect.each([
     argv: ["docker", "run", "-i", "--rm", "localhost:5000/i@sha256:abc"],
   },
   {
+    title: "an oci identifier with a tag runs at the reviewed version",
+    pkg: {
+      registryType: "oci",
+      identifier: "localhost:5000/h/i:latest",
+      version: "1.0.2",
+      ...stdio,
+    },
+    argv: ["docker", "run", "-i", "--rm", "localhost:5000/h/i:1.0.2"],
+  },
+  {
+    title: "an oci identifier with a digest runs at the reviewed version",
+    pkg: { registryType: "oci", identifier: "h/i@sha256:abc", version: "1.0.2", ...stdio },
+    argv: ["docker", "run", "-i", "--rm", "h/i:1.0.2"],
+  },
+  {
     title: "pypi runs through uvx",
     pkg: { registryType: "pypi", identifier: "p", version: "2.0", ...stdio },
     argv: ["uvx", "p==2.0"],
@@ -415,5 +432,199 @@ it.effect.each([
     const { launch } = yield* snapshot({ packages: [pkg] });
     assert.strictEqual(launch.type, "package");
     if (launch.type === "package") assert.deepStrictEqual(packageArgv(launch), argv);
+  }),
+);
+
+it.effect("an env var and an argument variable of one name stay one env input", () =>
+  Effect.gen(function* () {
+    const entry = yield* snapshot({
+      packages: [
+        {
+          registryType: "npm",
+          identifier: "x",
+          version: "1.0.0",
+          packageArguments: [{ type: "positional", valueHint: "FOO", isRequired: true }],
+          environmentVariables: [{ name: "FOO", isRequired: true, isSecret: true }],
+          ...stdio,
+        },
+      ],
+    });
+    assert.deepStrictEqual(
+      entry.inputs?.map(({ name, kind }) => [name, kind]),
+      [["FOO", "env"]],
+    );
+    const launch = toLaunch(resolveMcp(entry), (name) => `$${name}`);
+    assert.deepStrictEqual(launch.type === "stdio" && launch.env, { FOO: "$FOO" });
+    assert.deepStrictEqual(launch.type === "stdio" && launch.args, ["x@1.0.0", "$FOO"]);
+  }),
+);
+
+it.effect("an env var declared after an argument variable keeps its fixed default", () =>
+  Effect.gen(function* () {
+    const entry = yield* snapshot({
+      packages: [
+        {
+          registryType: "npm",
+          identifier: "x",
+          version: "1.0.0",
+          packageArguments: [{ type: "positional", valueHint: "MODE", isRequired: true }],
+          environmentVariables: [{ name: "MODE", value: "fast" }],
+          ...stdio,
+        },
+      ],
+    });
+    assert.deepStrictEqual(entry.inputs, [
+      { name: "MODE", kind: "env", required: true, default: "fast" },
+    ]);
+  }),
+);
+
+it.effect("a placeholder the Registry did not declare becomes a required input", () =>
+  Effect.gen(function* () {
+    const pkg = yield* snapshot({
+      packages: [
+        {
+          registryType: "npm",
+          identifier: "x",
+          version: "1.0.0",
+          packageArguments: [
+            { type: "named", name: "--region", value: "{region}" },
+            { type: "positional", value: "{root}/{declared}", variables: { declared: {} } },
+            { type: "positional", value: '{"json":1}' },
+          ],
+          ...stdio,
+        },
+      ],
+    });
+    assert.deepStrictEqual(pkg.inputs, [
+      { name: "region", kind: "variable", required: true },
+      { name: "declared", kind: "variable" },
+      { name: "root", kind: "variable", required: true },
+    ]);
+    const remote = yield* snapshot({
+      remotes: [
+        {
+          type: "sse",
+          url: "https://example.com/{tenant}",
+          headers: [{ name: "Authorization", value: "Bearer {token}" }],
+        },
+      ],
+    });
+    assert.deepStrictEqual(
+      remote.inputs?.map(({ name, required }) => [name, required]),
+      [
+        ["token", true],
+        ["tenant", true],
+      ],
+    );
+  }),
+);
+
+it.effect("an undeclared placeholder in a header value is a secret input, never a literal", () =>
+  Effect.gen(function* () {
+    const entry = yield* snapshot({
+      remotes: [
+        {
+          type: "sse",
+          url: "https://example.com/{tenant}",
+          headers: [{ name: "Authorization", value: "Bearer {token}" }],
+        },
+      ],
+    });
+    assert.deepStrictEqual(entry.inputs, [
+      { name: "token", kind: "variable", required: true, secret: true, env: "SRV_TOKEN" },
+      { name: "tenant", kind: "variable", required: true },
+    ]);
+    const launch = toLaunch(resolveMcp(entry), (name) => `$${name}`);
+    assert.deepStrictEqual(launch.type === "remote" && launch.headers, {
+      Authorization: "Bearer $SRV_TOKEN",
+    });
+  }),
+);
+
+it.effect("a placeholder name is anything launch can fill, such as {scope/name}", () =>
+  Effect.gen(function* () {
+    const entry = yield* snapshot({
+      packages: [
+        {
+          registryType: "npm",
+          identifier: "x",
+          version: "1.0.0",
+          packageArguments: [
+            { type: "positional", value: "{scope/name}" },
+            { type: "positional", value: '{"json": 1}' },
+          ],
+          ...stdio,
+        },
+      ],
+    });
+    assert.deepStrictEqual(entry.inputs, [
+      { name: "scope/name", kind: "variable", required: true },
+    ]);
+    const launch = toLaunch(resolveMcp(entry, { "scope/name": "v" }), (name) => `$${name}`);
+    assert.deepStrictEqual(launch.type === "stdio" && launch.args, ["x@1.0.0", "v", '{"json": 1}']);
+  }),
+);
+
+const npm = { registryType: "npm", identifier: "x", version: "1.0.0", ...stdio };
+
+it.effect.each([
+  {
+    title: "a multi-line description",
+    server: {
+      packages: [
+        {
+          ...npm,
+          environmentVariables: [{ name: "K", description: "one\ntwo", isRequired: true }],
+        },
+      ],
+    },
+    field: "input K description",
+  },
+  {
+    title: "a newline in a default",
+    server: {
+      packages: [{ ...npm, packageArguments: [{ type: "named", name: "--m", default: "a\nb" }] }],
+    },
+    field: "input m default",
+  },
+  {
+    title: "an empty choice",
+    server: {
+      packages: [
+        { ...npm, environmentVariables: [{ name: "K", choices: ["a", ""], isRequired: true }] },
+      ],
+    },
+    field: "input K choice",
+  },
+  {
+    title: "an empty default",
+    server: {
+      packages: [{ ...npm, packageArguments: [{ type: "named", name: "--m", default: "" }] }],
+    },
+    field: "input m default",
+  },
+  {
+    title: "an empty environment variable value",
+    server: { packages: [{ ...npm, environmentVariables: [{ name: "K", value: "" }] }] },
+    field: "input K default",
+  },
+  {
+    title: "a tab in an argument value",
+    server: { packages: [{ ...npm, packageArguments: [{ type: "positional", value: "a\tb" }] }] },
+    field: "package argument",
+  },
+  {
+    title: "an empty header value",
+    server: {
+      remotes: [{ type: "sse", url: "https://e.com", headers: [{ name: "X", value: "" }] }],
+    },
+    field: "header X",
+  },
+])("snapshot rejects $title naming the field", ({ server, field }) =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip(snapshot(server));
+    assert.include(error.message, "Server io.github.o/srv");
+    assert.include(error.message, field);
   }),
 );
