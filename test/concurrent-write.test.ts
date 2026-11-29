@@ -117,3 +117,33 @@ it.effect("a fresh foreign lock makes the write wait, then fail naming the lock"
     assert.isTrue(yield* fs.exists(`${file}.lock`));
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
+
+it.live(
+  "two concurrent writes from the same read: one wins, the other fails, no update is lost",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const file = `${dir}/f.json`;
+      yield* fs.writeFileString(file, "old");
+
+      const results = yield* Effect.all(
+        [
+          Effect.result(writeFileAtomic(file, "first", "old")),
+          Effect.result(writeFileAtomic(file, "second", "old")),
+        ],
+        { concurrency: 2 },
+      );
+      const winners = results.flatMap((result, i) =>
+        result._tag === "Success" ? [["first", "second"][i]] : [],
+      );
+      assert.strictEqual(winners.length, 1);
+      const loser = results.find((result) => result._tag === "Failure");
+      assert.include(
+        loser?._tag === "Failure" ? (loser.failure as Error).message : "",
+        "it changed since it was read",
+      );
+      assert.strictEqual(yield* fs.readFileString(file), winners[0]);
+      yield* noLeftovers(dir, "f.json");
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+);
