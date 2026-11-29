@@ -56,7 +56,7 @@ it.effect("cancelling an install prompt reports cancellation", () =>
       { tty: true, keys: [key("escape")] },
     );
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
     assert.strictEqual(yield* fs.readFileString(file), original);
     assert.isFalse(yield* fs.exists(`${dir}/project`));
   }).pipe(Effect.provide(NodeFileSystem.layer)),
@@ -193,7 +193,7 @@ it.effect("interactive install only rejects an empty supported list, not filtere
       upstream: { supportedAgents: [universalCursor] },
     });
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
     assert.notInclude(result.err.join("\n"), "No supported agents available");
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
@@ -273,9 +273,10 @@ it.effect.each([
 );
 
 it.effect.each([
-  { tty: true, flags: ["-y"] },
-  { tty: false, flags: [] },
-])("non-interactive install skips every prompt", ({ tty, flags }) =>
+  { tty: true, stdoutTty: true, flags: ["-y"] },
+  { tty: false, stdoutTty: false, flags: [] },
+  { tty: true, stdoutTty: false, flags: [] },
+])("non-interactive install skips every prompt", ({ tty, stdoutTty, flags }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dir = yield* fs.makeTempDirectoryScoped();
@@ -289,6 +290,7 @@ it.effect.each([
     );
     const result = yield* runCli(["install", ...flags, "--set", file], {
       tty,
+      stdoutTty,
       upstream: {
         supportedAgents: [universal, claude, universalCursor, windsurf],
         detectedAgents: [universalCursor, windsurf],

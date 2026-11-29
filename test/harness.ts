@@ -199,6 +199,8 @@ export const runCli = Effect.fn("runCli")(function* (
   options: {
     readonly keys?: ReadonlyArray<Terminal.UserInput>;
     readonly tty?: boolean;
+    // Defaults to `tty`.
+    readonly stdoutTty?: boolean;
     readonly upstream?: Parameters<typeof fakeUpstream>[0];
     readonly env?: Readonly<Record<string, string | undefined>>;
     readonly fetch?: typeof fetch;
@@ -217,7 +219,10 @@ export const runCli = Effect.fn("runCli")(function* (
   const services = Layer.mergeAll(
     NodeFileSystem.layer,
     NodePath.layer,
-    Stdio.layerTest({ stdinIsTerminal: Effect.succeed(options.tty ?? false) }),
+    Stdio.layerTest({
+      stdinIsTerminal: Effect.succeed(options.tty ?? false),
+      stdoutIsTerminal: Effect.succeed(options.stdoutTty ?? options.tty ?? false),
+    }),
     terminal,
     Layer.succeed(
       ChildProcessSpawner.ChildProcessSpawner,

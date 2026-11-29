@@ -266,5 +266,7 @@ export const makePrompter = (yes: boolean) =>
   yes
     ? Effect.succeed(unattended)
     : Stdio.Stdio.use((stdio) =>
-        Effect.map(stdio.stdinIsTerminal, (isTTY) => (isTTY ? tty : nonInteractive)),
+        Effect.zipWith(stdio.stdinIsTerminal, stdio.stdoutIsTerminal, (stdin, stdout) =>
+          stdin && stdout ? tty : nonInteractive,
+        ),
       );
