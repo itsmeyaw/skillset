@@ -1,8 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import { installSkills } from "skills";
@@ -10,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { SCHEMA_URL } from "../src/skillset-file.ts";
 import { Upstream } from "../src/upstream.ts";
 import { UpstreamLive } from "../src/upstream-live.ts";
+import { runBin, setEnv } from "./harness.ts";
 
 const source = "https://github.com/mattpocock/skills";
 const commit = "5863806dd4e15c63174bee4e7515a4256792ecfa";
@@ -45,8 +44,7 @@ describe.skipIf(process.env.SKILLSET_SMOKE !== "1" || Boolean(process.env.CI))(
 
     it("lists and installs a scoped source at a full SHA", async () => {
       const cwd = await mkdtemp(join(tmpdir(), "skillset-smoke-"));
-      const telemetry = process.env.DISABLE_TELEMETRY;
-      process.env.DISABLE_TELEMETRY = "1";
+      const restoreEnv = setEnv({ DISABLE_TELEMETRY: "1" });
       try {
         await Effect.runPromise(
           Upstream.use((upstream) =>
@@ -69,8 +67,7 @@ describe.skipIf(process.env.SKILLSET_SMOKE !== "1" || Boolean(process.env.CI))(
           "grilling",
         );
       } finally {
-        if (telemetry === undefined) delete process.env.DISABLE_TELEMETRY;
-        else process.env.DISABLE_TELEMETRY = telemetry;
+        restoreEnv();
         await rm(cwd, { recursive: true, force: true });
       }
     }, 120_000);
@@ -92,20 +89,11 @@ describe.skipIf(process.env.SKILLSET_SMOKE !== "1" || Boolean(process.env.CI))(
             ],
           }),
         );
-        execFileSync(
-          process.execPath,
-          [
-            fileURLToPath(new URL("../src/bin.ts", import.meta.url)),
-            "install",
-            "-y",
-            "-a",
-            "universal",
-            "--copy",
-            "--set",
-            file,
-          ],
-          { cwd, env: { ...process.env, SKILLSET_HOME: cwd }, encoding: "utf8" },
-        );
+        const result = runBin(["install", "-y", "-a", "universal", "--copy", "--set", file], {
+          cwd,
+          env: { SKILLSET_HOME: cwd },
+        });
+        expect(result.status).toBe(0);
         expect(await readFile(join(cwd, ".agents/skills/grilling/SKILL.md"), "utf8")).toContain(
           "grilling",
         );

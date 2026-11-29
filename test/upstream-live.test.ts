@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -12,6 +12,7 @@ import { mcpAgents } from "../src/agents/mcp-agents.ts";
 import { makePinning } from "../src/pinning.ts";
 import { Upstream } from "../src/upstream.ts";
 import { assertPin, selectRemoteCommit, UpstreamLive } from "../src/upstream-live.ts";
+import { makeGitFixture, setEnv, withEnv } from "./harness.ts";
 
 it("rejects a source whose resolved commit differs from its Pin", async () => {
   const commit = "a".repeat(40);
@@ -32,54 +33,52 @@ it("selects the default branch commit from git ls-remote output", () => {
 
 it("rejects the executable git ext transport", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "skillset-ext-"));
-  const previous = process.env.GIT_ALLOW_PROTOCOL;
   try {
     const marker = join(cwd, "executed");
     const script = join(cwd, "remote-helper");
     await writeFile(script, `#!/bin/sh\nprintf ran > '${marker}'\n`, { mode: 0o755 });
-    process.env.GIT_ALLOW_PROTOCOL = "ext";
-    const boundaryErrors = await Effect.runPromise(
-      Upstream.use((upstream) =>
-        upstream.withSession((session) =>
-          Effect.all([
-            upstream.resolveRefs(`ext::${script}`, [undefined]).pipe(Effect.flip),
-            session.list(`ext::${script}`, "a".repeat(40)).pipe(Effect.flip),
-          ]),
-        ),
-      ).pipe(Effect.provide(Layer.provide(UpstreamLive, NodeServices.layer))),
-    );
-    expect(boundaryErrors.map((error) => error.message)).toEqual([
-      "Unsupported Git transport: ext",
-      "Unsupported Git transport: ext",
-    ]);
-    const error = await Effect.runPromise(
-      Upstream.use((upstream) =>
-        upstream.withSession((session) =>
-          Effect.gen(function* () {
-            const pinning = yield* makePinning(session);
-            return yield* pinning.resolve(`ext::${script}`).pipe(Effect.flip);
-          }),
-        ),
-      ).pipe(Effect.provide(Layer.provide(UpstreamLive, NodeServices.layer))),
-    );
-    expect(error.message).toContain("Unsupported Git transport");
-    const installError = await Effect.runPromise(
-      Upstream.use((upstream) =>
-        upstream.withSession((session) =>
-          session
-            .install([{ name: "example", source: `ext::${script}`, commit: "a".repeat(40) }], {
-              scope: "project",
-              mode: "copy",
-            })
-            .pipe(Effect.flip),
-        ),
-      ).pipe(Effect.provide(Layer.provide(UpstreamLive, NodeServices.layer))),
-    );
-    expect(installError.message).toContain("Unsupported Git transport");
-    await expect(access(marker)).rejects.toThrow(/ENOENT/);
+    await withEnv({ GIT_ALLOW_PROTOCOL: "ext" }, async () => {
+      const boundaryErrors = await Effect.runPromise(
+        Upstream.use((upstream) =>
+          upstream.withSession((session) =>
+            Effect.all([
+              upstream.resolveRefs(`ext::${script}`, [undefined]).pipe(Effect.flip),
+              session.list(`ext::${script}`, "a".repeat(40)).pipe(Effect.flip),
+            ]),
+          ),
+        ).pipe(Effect.provide(Layer.provide(UpstreamLive, NodeServices.layer))),
+      );
+      expect(boundaryErrors.map((error) => error.message)).toEqual([
+        "Unsupported Git transport: ext",
+        "Unsupported Git transport: ext",
+      ]);
+      const error = await Effect.runPromise(
+        Upstream.use((upstream) =>
+          upstream.withSession((session) =>
+            Effect.gen(function* () {
+              const pinning = yield* makePinning(session);
+              return yield* pinning.resolve(`ext::${script}`).pipe(Effect.flip);
+            }),
+          ),
+        ).pipe(Effect.provide(Layer.provide(UpstreamLive, NodeServices.layer))),
+      );
+      expect(error.message).toContain("Unsupported Git transport");
+      const installError = await Effect.runPromise(
+        Upstream.use((upstream) =>
+          upstream.withSession((session) =>
+            session
+              .install([{ name: "example", source: `ext::${script}`, commit: "a".repeat(40) }], {
+                scope: "project",
+                mode: "copy",
+              })
+              .pipe(Effect.flip),
+          ),
+        ).pipe(Effect.provide(Layer.provide(UpstreamLive, NodeServices.layer))),
+      );
+      expect(installError.message).toContain("Unsupported Git transport");
+      await expect(access(marker)).rejects.toThrow(/ENOENT/);
+    });
   } finally {
-    if (previous === undefined) delete process.env.GIT_ALLOW_PROTOCOL;
-    else process.env.GIT_ALLOW_PROTOCOL = previous;
     await rm(cwd, { recursive: true, force: true });
   }
 });
@@ -115,27 +114,9 @@ it("rejects other git remote helpers without running them", async () => {
 });
 
 it("lists and installs a pinned source", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "skillset-source-"));
-  const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-  const configKeys = [
-    "GIT_CONFIG_COUNT",
-    "GIT_CONFIG_KEY_0",
-    "GIT_CONFIG_VALUE_0",
-    "GIT_CONFIG_KEY_1",
-    "GIT_CONFIG_VALUE_1",
-    "GIT_CONFIG_KEY_2",
-    "GIT_CONFIG_VALUE_2",
-    "GIT_CONFIG_KEY_3",
-    "GIT_CONFIG_VALUE_3",
-    "GIT_CONFIG_KEY_4",
-    "GIT_CONFIG_VALUE_4",
-    "DISABLE_TELEMETRY",
-  ] as const;
-  const previousConfig = configKeys.map((key) => process.env[key]);
+  const { cwd, git, remove } = await makeGitFixture("skillset-source-");
   try {
     git("init", "-q", "-b", "main", "repo");
-    git("-C", "repo", "config", "user.name", "Test");
-    git("-C", "repo", "config", "user.email", "test@example.com");
     await mkdir(join(cwd, "repo", "skills", "example"), { recursive: true });
     await writeFile(
       join(cwd, "repo", "skills", "example", "SKILL.md"),
@@ -151,86 +132,92 @@ it("lists and installs a pinned source", async () => {
     git("-C", "repo", "commit", "-qam", "second");
     const source = pathToFileURL(join(cwd, "repo")).href;
     // git-config(1): rewrite the shorthand clone URL to a local repository without network access.
-    process.env.GIT_CONFIG_COUNT = "5";
-    process.env.DISABLE_TELEMETRY = "1";
-    process.env.GIT_CONFIG_KEY_0 = `url.${source}.insteadOf`;
-    process.env.GIT_CONFIG_VALUE_0 = "https://github.com/local/repo.git";
-    process.env.GIT_CONFIG_KEY_1 = `url.${source}.insteadOf`;
-    process.env.GIT_CONFIG_VALUE_1 = "https://git.example.test/team/repo";
-    process.env.GIT_CONFIG_KEY_2 = `url.${source}.insteadOf`;
-    process.env.GIT_CONFIG_VALUE_2 = "https::https://git.example.test/team/repo";
-    process.env.GIT_CONFIG_KEY_3 = `url.${source}.insteadOf`;
-    process.env.GIT_CONFIG_VALUE_3 = "http::http://git.example.test/team/repo?token=keep";
-    process.env.GIT_CONFIG_KEY_4 = `url.${source}.insteadOf`;
-    process.env.GIT_CONFIG_VALUE_4 =
-      "https::https://git.example.test/.well-known/agent-skills/index.json";
-    await Effect.runPromise(
-      Upstream.use((upstream) =>
-        upstream.withSession((session) =>
-          Effect.gen(function* () {
-            expect(
-              (yield* session.list(source, commit)).map(({ name, description }) => ({
-                name,
-                description,
-              })),
-            ).toEqual([{ name: "example", description: "An example skill" }]);
-            expect(
-              (yield* session.list("https://github.com/local/repo.git", commit)).map(
-                (skill) => skill.name,
-              ),
-            ).toEqual(["example"]);
-            // git-config(1): both remote spellings resolve to the local fixture without network access.
-            expect(
-              (yield* upstream.resolveRefs("https://git.example.test/team/repo", [undefined]))[0],
-            ).toBe(git("-C", "repo", "rev-parse", "HEAD"));
-            expect(
-              (yield* session.list("https://git.example.test/team/repo", commit)).map(
-                (skill) => skill.name,
-              ),
-            ).toEqual(["example"]);
-            expect(
-              (yield* session.list("http://git.example.test/team/repo?token=keep", commit)).map(
-                (skill) => skill.name,
-              ),
-            ).toEqual(["example"]);
-            yield* upstream.withSession((session) =>
+    await withEnv(
+      {
+        GIT_CONFIG_COUNT: "5",
+        DISABLE_TELEMETRY: "1",
+        GIT_CONFIG_KEY_0: `url.${source}.insteadOf`,
+        GIT_CONFIG_VALUE_0: "https://github.com/local/repo.git",
+        GIT_CONFIG_KEY_1: `url.${source}.insteadOf`,
+        GIT_CONFIG_VALUE_1: "https://git.example.test/team/repo",
+        GIT_CONFIG_KEY_2: `url.${source}.insteadOf`,
+        GIT_CONFIG_VALUE_2: "https::https://git.example.test/team/repo",
+        GIT_CONFIG_KEY_3: `url.${source}.insteadOf`,
+        GIT_CONFIG_VALUE_3: "http::http://git.example.test/team/repo?token=keep",
+        GIT_CONFIG_KEY_4: `url.${source}.insteadOf`,
+        GIT_CONFIG_VALUE_4: "https::https://git.example.test/.well-known/agent-skills/index.json",
+      },
+      () =>
+        Effect.runPromise(
+          Upstream.use((upstream) =>
+            upstream.withSession((session) =>
               Effect.gen(function* () {
-                const rootError = yield* session
-                  .install([{ name: "example", source: "https://git.example.test", commit }], {
-                    scope: "project",
-                    mode: "copy",
-                  })
-                  .pipe(Effect.flip);
-                expect(rootError.message).toMatch(/URLs cannot be pinned/);
-                const indexError = yield* session
-                  .install(
-                    [
-                      {
-                        name: "example",
-                        source: "https://git.example.test/.well-known/agent-skills/index.json",
-                        commit,
-                      },
-                    ],
-                    { scope: "project", mode: "copy" },
-                  )
-                  .pipe(Effect.flip);
-                expect(indexError.message).toContain("Well-known URLs cannot be pinned");
+                expect(
+                  (yield* session.list(source, commit)).map(({ name, description }) => ({
+                    name,
+                    description,
+                  })),
+                ).toEqual([{ name: "example", description: "An example skill" }]);
+                expect(
+                  (yield* session.list("https://github.com/local/repo.git", commit)).map(
+                    (skill) => skill.name,
+                  ),
+                ).toEqual(["example"]);
+                // git-config(1): both remote spellings resolve to the local fixture without network access.
+                expect(
+                  (yield* upstream.resolveRefs("https://git.example.test/team/repo", [
+                    undefined,
+                  ]))[0],
+                ).toBe(git("-C", "repo", "rev-parse", "HEAD"));
+                expect(
+                  (yield* session.list("https://git.example.test/team/repo", commit)).map(
+                    (skill) => skill.name,
+                  ),
+                ).toEqual(["example"]);
+                expect(
+                  (yield* session.list("http://git.example.test/team/repo?token=keep", commit)).map(
+                    (skill) => skill.name,
+                  ),
+                ).toEqual(["example"]);
+                yield* upstream.withSession((session) =>
+                  Effect.gen(function* () {
+                    const rootError = yield* session
+                      .install([{ name: "example", source: "https://git.example.test", commit }], {
+                        scope: "project",
+                        mode: "copy",
+                      })
+                      .pipe(Effect.flip);
+                    expect(rootError.message).toMatch(/URLs cannot be pinned/);
+                    const indexError = yield* session
+                      .install(
+                        [
+                          {
+                            name: "example",
+                            source: "https://git.example.test/.well-known/agent-skills/index.json",
+                            commit,
+                          },
+                        ],
+                        { scope: "project", mode: "copy" },
+                      )
+                      .pipe(Effect.flip);
+                    expect(indexError.message).toContain("Well-known URLs cannot be pinned");
+                  }),
+                );
+                expect((yield* upstream.getSupportedAgents).map((agent) => agent.id)).toContain(
+                  "universal",
+                );
+                expect((yield* upstream.detectAgents({ cwd })).agents).toBeInstanceOf(Array);
+                const installed = yield* session.install(
+                  [{ name: "example", source: "https://github.com/local/repo.git", commit }],
+                  { cwd, agents: ["universal"], scope: "project", mode: "copy" },
+                );
+                expect(installed.failed).toEqual([]);
+                const missing = yield* session.list(source, "f".repeat(40)).pipe(Effect.flip);
+                expect(missing.message).not.toBe("");
               }),
-            );
-            expect((yield* upstream.getSupportedAgents).map((agent) => agent.id)).toContain(
-              "universal",
-            );
-            expect((yield* upstream.detectAgents({ cwd })).agents).toBeInstanceOf(Array);
-            const installed = yield* session.install(
-              [{ name: "example", source: "https://github.com/local/repo.git", commit }],
-              { cwd, agents: ["universal"], scope: "project", mode: "copy" },
-            );
-            expect(installed.failed).toEqual([]);
-            const missing = yield* session.list(source, "f".repeat(40)).pipe(Effect.flip);
-            expect(missing.message).not.toBe("");
-          }),
+            ),
+          ).pipe(Effect.provide(Layer.provide(UpstreamLive, NodeServices.layer))),
         ),
-      ).pipe(Effect.provide(Layer.provide(UpstreamLive, NodeServices.layer))),
     );
     expect(await readFile(join(cwd, ".agents/skills/example/SKILL.md"), "utf8")).toContain(
       "Pinned content.",
@@ -238,12 +225,7 @@ it("lists and installs a pinned source", async () => {
     const lock = JSON.parse(await readFile(join(cwd, "skills-lock.json"), "utf8"));
     expect(lock.skills.example).toBeDefined();
   } finally {
-    for (const [index, key] of configKeys.entries()) {
-      const previous = previousConfig[index];
-      if (previous === undefined) delete process.env[key];
-      else process.env[key] = previous;
-    }
-    await rm(cwd, { recursive: true, force: true });
+    await remove();
   }
 });
 
@@ -270,12 +252,9 @@ it("selects exact branch and lightweight tag refs from fixtures", () => {
 });
 
 it("looks up branches, tags and HEAD in a local bare git repository", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "skillset-git-"));
-  const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const { cwd, git, remove } = await makeGitFixture("skillset-git-");
   try {
     git("init", "-q", "-b", "main", "work");
-    git("-C", "work", "config", "user.name", "Test");
-    git("-C", "work", "config", "user.email", "test@example.com");
     await writeFile(join(cwd, "work", "file"), "test\n");
     git("-C", "work", "add", "file");
     git("-C", "work", "commit", "-qm", "first");
@@ -320,15 +299,13 @@ it("looks up branches, tags and HEAD in a local bare git repository", async () =
       tagged,
     ]);
   } finally {
-    await rm(cwd, { recursive: true, force: true });
+    await remove();
   }
 });
 
 it("resolves a suffixless HTTP Git repository without changing its path", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "skillset-http-"));
-  const telemetry = process.env.DISABLE_TELEMETRY;
-  process.env.DISABLE_TELEMETRY = "1";
-  const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const { cwd, git, remove } = await makeGitFixture("skillset-http-");
+  const restoreEnv = setEnv({ DISABLE_TELEMETRY: "1" });
   const paths: Array<string> = [];
   // git-http-backend(1): serve the local bare repository using the smart HTTP protocol.
   const server = createServer((request, response) => {
@@ -337,6 +314,8 @@ it("resolves a suffixless HTTP Git repository without changing its path", async 
     const backend = spawn("git", ["http-backend"], {
       env: {
         ...process.env,
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
         GIT_PROJECT_ROOT: cwd,
         GIT_HTTP_EXPORT_ALL: "1",
         PATH_INFO: url.pathname,
@@ -369,8 +348,6 @@ it("resolves a suffixless HTTP Git repository without changing its path", async 
   });
   try {
     git("init", "-q", "-b", "main", "work");
-    git("-C", "work", "config", "user.name", "Test");
-    git("-C", "work", "config", "user.email", "test@example.com");
     await mkdir(join(cwd, "work", "skills", "example"), { recursive: true });
     await writeFile(
       join(cwd, "work", "skills", "example", "SKILL.md"),
@@ -412,10 +389,9 @@ it("resolves a suffixless HTTP Git repository without changing its path", async 
     const lock = JSON.parse(await readFile(join(cwd, "skills-lock.json"), "utf8"));
     expect(lock.skills.example.sourceUrl).toBe(`http::${source}`);
   } finally {
-    if (telemetry === undefined) delete process.env.DISABLE_TELEMETRY;
-    else process.env.DISABLE_TELEMETRY = telemetry;
+    restoreEnv();
     if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
-    await rm(cwd, { recursive: true, force: true });
+    await remove();
   }
 });
 

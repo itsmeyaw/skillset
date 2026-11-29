@@ -1,9 +1,7 @@
 import { NodeFileSystem } from "@effect/platform-node";
 import { assert, it } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { runCli } from "./harness.ts";
+import { runBin, runCli } from "./harness.ts";
 
 const schemaUrl =
   "https://raw.githubusercontent.com/itsmeyaw/skillset/main/schemas/skillset/v1.json";
@@ -114,18 +112,11 @@ it.effect("mcp add writes ./skillset.json by default", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dir = yield* fs.makeTempDirectoryScoped();
-    execFileSync(
-      process.execPath,
-      [
-        fileURLToPath(new URL("../src/bin.ts", import.meta.url)),
-        "mcp",
-        "add",
-        "files",
-        "--",
-        "files-mcp",
-      ],
-      { cwd: dir, env: { ...process.env, SKILLSET_HOME: dir }, encoding: "utf8" },
-    );
+    const result = runBin(["mcp", "add", "files", "--", "files-mcp"], {
+      cwd: dir,
+      env: { SKILLSET_HOME: dir },
+    });
+    assert.strictEqual(result.status, 0, result.stderr);
     const saved = JSON.parse(yield* fs.readFileString(`${dir}/skillset.json`));
     assert.strictEqual(saved.mcp[0].name, "files");
   }).pipe(Effect.provide(NodeFileSystem.layer)),

@@ -1,9 +1,7 @@
 import { NodeFileSystem } from "@effect/platform-node";
 import { assert, it } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { runCli } from "./harness.ts";
+import { runBin, runCli } from "./harness.ts";
 
 it.effect("list prints Skill Entries sorted by name with Source and short Pin", () =>
   Effect.gen(function* () {
@@ -40,16 +38,9 @@ it.effect("list reports an empty Skillset at the default path", () =>
         skills: [],
       }),
     );
-    const output = execFileSync(
-      process.execPath,
-      [fileURLToPath(new URL("../src/bin.ts", import.meta.url)), "list"],
-      {
-        cwd: dir,
-        env: { ...process.env, SKILLSET_HOME: dir },
-        encoding: "utf8",
-      },
-    );
-    assert.match(output, /empty/i);
+    const result = runBin(["list"], { cwd: dir, env: { SKILLSET_HOME: dir } });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.match(result.stdout, /empty/i);
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
 
