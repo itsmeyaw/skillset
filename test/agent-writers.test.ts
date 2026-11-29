@@ -161,7 +161,7 @@ it.effect("an Agent config keeps its UTF-8 BOM when servers are installed", () =
     const result = yield* run(["-y", "-a", "cursor"]);
     assert.strictEqual(result.code, 0);
     const bytes = yield* fs.readFile(file);
-    assert.deepStrictEqual(bytes.slice(0, 3), [0xef, 0xbb, 0xbf]);
+    assert.strictEqual(Buffer.from(bytes.subarray(0, 3)).toString("hex"), "efbbbf");
     const root = parse(new TextDecoder().decode(bytes));
     assert.strictEqual(root.other, 1);
     assert.deepStrictEqual(root.mcpServers, expectedServers(agents[0]!.toEntry));
