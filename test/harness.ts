@@ -1,4 +1,6 @@
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { Cause, Effect, FileSystem, Layer, Option, Queue, Runtime, Stdio, Terminal } from "effect";
@@ -244,3 +246,54 @@ export const runCli = Effect.fn("runCli")(function* (
   });
   return { code, out: yield* TestConsole.logLines, err: yield* TestConsole.errorLines, screen };
 });
+
+// Sets process.env variables (undefined deletes) and returns a function that restores them.
+export const setEnv = (vars: Readonly<Record<string, string | undefined>>) => {
+  const previous = Object.entries(vars).map(([name]) => [name, process.env[name]] as const);
+  for (const [name, value] of Object.entries(vars)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  return () => {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  };
+};
+
+export const withEnv = async <A>(
+  vars: Readonly<Record<string, string | undefined>>,
+  use: () => A | Promise<A>,
+) => {
+  const restore = setEnv(vars);
+  try {
+    return await use();
+  } finally {
+    restore();
+  }
+};
+
+// A temporary directory plus a git runner that ignores the developer's git config, hooks and
+// templates, so commits are never signed, blocked or prompted for.
+export const makeGitFixture = async (prefix: string) => {
+  const cwd = await mkdtemp(join(tmpdir(), prefix));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args: Array<string>) =>
+    execFileSync(
+      "git",
+      [
+        ...[
+          "commit.gpgsign=false",
+          "tag.gpgsign=false",
+          "core.hooksPath=/dev/null",
+          "init.templateDir=",
+          "user.name=Test",
+          "user.email=test@example.com",
+        ].flatMap((setting) => ["-c", setting]),
+        ...args,
+      ],
+      { cwd, env, encoding: "utf8" },
+    ).trim();
+  return { cwd, git, remove: () => rm(cwd, { recursive: true, force: true }) };
+};
