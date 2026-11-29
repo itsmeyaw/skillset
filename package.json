@@ -118,7 +118,7 @@
     "format": "oxfmt --write",
     "format:check": "oxfmt --check",
     "test": "vitest run",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "install:local": "pnpm build && npm link",
     "schema:generate": "node scripts/generate-schema.ts",
     "changeset": "changeset",
