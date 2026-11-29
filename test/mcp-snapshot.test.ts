@@ -403,6 +403,21 @@ it.effect.each([
     argv: ["docker", "run", "-i", "--rm", "localhost:5000/i@sha256:abc"],
   },
   {
+    title: "an oci identifier with a tag runs at the reviewed version",
+    pkg: {
+      registryType: "oci",
+      identifier: "localhost:5000/h/i:latest",
+      version: "1.0.2",
+      ...stdio,
+    },
+    argv: ["docker", "run", "-i", "--rm", "localhost:5000/h/i:1.0.2"],
+  },
+  {
+    title: "an oci identifier with a digest runs at the reviewed version",
+    pkg: { registryType: "oci", identifier: "h/i@sha256:abc", version: "1.0.2", ...stdio },
+    argv: ["docker", "run", "-i", "--rm", "h/i:1.0.2"],
+  },
+  {
     title: "pypi runs through uvx",
     pkg: { registryType: "pypi", identifier: "p", version: "2.0", ...stdio },
     argv: ["uvx", "p==2.0"],

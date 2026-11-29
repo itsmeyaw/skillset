@@ -167,11 +167,10 @@ export const ociVersion = (identifier: string) => {
 type PackageLaunch = Extract<McpEntry["launch"], { readonly type: "package" }>;
 
 export const packageArgv = (launch: PackageLaunch): ReadonlyArray<string> => {
-  // ADR 0006: an OCI identifier without a tag or digest is pinned to the reviewed version.
-  const ociTarget =
-    ociVersion(launch.identifier) !== undefined
-      ? launch.identifier
-      : `${launch.identifier}${launch.version.startsWith("sha256:") ? "@" : ":"}${launch.version}`;
+  // ADR 0006: an OCI image runs at the reviewed version, whatever tag or digest the identifier carries.
+  const slash = launch.identifier.lastIndexOf("/") + 1;
+  const name = launch.identifier.slice(0, slash) + launch.identifier.slice(slash).split(/[@:]/u)[0];
+  const ociTarget = `${name}${launch.version.startsWith("sha256:") ? "@" : ":"}${launch.version}`;
   const target =
     launch.registryType === "oci"
       ? ociTarget
