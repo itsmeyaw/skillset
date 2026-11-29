@@ -153,6 +153,11 @@ it.effect.each([
   { args: ["--url", "https://a.example/mcp", "--", "cmd"], message: "not both" },
   { args: ["--header", "X-Key", "--", "cmd"], message: "--header requires --url" },
   { args: ["--env", "bad name", "--", "cmd"], message: "bad name" },
+  { args: ["--env", "A", "--env", "A", "--", "cmd"], message: "Duplicate --env name" },
+  {
+    args: ["--header", "T", "--header", "T", "--url", "https://a.example/mcp"],
+    message: "Duplicate --header name",
+  },
   { args: ["--url", "https://a.example/mcp", "--env", "X"], message: "--env applies to a command" },
 ])("mcp add rejects $args", ({ args, message }) =>
   Effect.gen(function* () {

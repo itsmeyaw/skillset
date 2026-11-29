@@ -19,6 +19,8 @@ const checkInputNames = (flag: string, names: ReadonlyArray<string>, pattern: Re
       );
     if (!pattern.test(name)) return fail(`Invalid --${flag} name "${name}".`);
   }
+  const duplicate = names.find((name, index) => names.indexOf(name) !== index);
+  if (duplicate !== undefined) return fail(`Duplicate --${flag} name "${duplicate}".`);
   return Effect.void;
 };
 
