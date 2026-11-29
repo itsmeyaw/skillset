@@ -47,7 +47,14 @@
     Write-Warning "$dir is not on your PATH. Add it in Environment Variables, then restart your terminal."
   }
 
-  $installed = & (Join-Path $dir 'skillset.cmd') --version
+  $shim = Join-Path $dir 'skillset.cmd'
+  if (-not (Test-Path $shim)) {
+    throw "$pkg installed, but $shim was not found."
+  }
+  $installed = (& $shim --version 2>&1 | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) {
+    throw "$pkg installed, but '$shim --version' failed:`n$installed"
+  }
   Write-Host ''
   Write-Host "Installed: $installed"
   Write-Host "Run 'skillset --help' to see the commands."

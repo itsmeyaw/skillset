@@ -49,8 +49,14 @@ main() {
       ;;
   esac
 
+  if ! installed=$("$dir/skillset" --version 2>&1); then
+    echo "error: $pkg installed, but running $dir/skillset --version failed:" >&2
+    printf '%s\n' "$installed" >&2
+    exit 1
+  fi
+
   echo
-  echo "Installed: $("$dir/skillset" --version)"
+  echo "Installed: $installed"
   echo "Run 'skillset --help' to see the commands."
   echo
   echo "To enable shell completion:"
