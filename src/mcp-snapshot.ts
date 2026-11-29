@@ -265,7 +265,7 @@ const checkTexts = ({ launch, inputs }: McpEntry, server: string) => {
   for (const [field, text] of texts)
     if (text !== undefined && !isEntryText(text))
       throw new Unsupported(
-        `Server ${server} has a ${field} that is empty or holds a control character such as a newline.`,
+        `Server ${server} has a ${field} that is empty or holds a control or bidirectional control character (a newline, for example).`,
       );
 };
 
