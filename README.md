@@ -22,11 +22,21 @@ Skillset is a CLI for curating agent skills and MCP servers into one pinned, sha
 
 Requires [Node.js](https://nodejs.org) 22.20.0 or later and [Git](https://git-scm.com).
 
+macOS, Linux and WSL:
+
 ```sh
-npm install -g @itsmeyaw/skillset
+curl -fsSL https://raw.githubusercontent.com/itsmeyaw/skillset/main/install.sh | sh
 ```
 
-Or run it without installing: `npx @itsmeyaw/skillset --help`.
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/itsmeyaw/skillset/main/install.ps1 | iex
+```
+
+The scripts check for Node and Git, run `npm install -g @itsmeyaw/skillset`, then show the installed version and how to set up shell completion. Set `SKILLSET_VERSION` to pin a version. Running a script again upgrades to the latest.
+
+Or install it yourself with `npm install -g @itsmeyaw/skillset`, or run it without installing: `npx @itsmeyaw/skillset --help`.
 
 ## Quick start
 
