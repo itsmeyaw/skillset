@@ -28,6 +28,9 @@ it("exports portable control-character constraints for Skill Entry text", () => 
       assert.isTrue(pattern.test("skill\u0007"));
       assert.isTrue(pattern.test("skill\u009b31m"));
       assert.isTrue(pattern.test("skill\n"));
+      assert.isTrue(pattern.test("safe\u202eexe.evil"));
+      assert.isTrue(pattern.test("a\u2066b\u2069"));
+      assert.isTrue(pattern.test("a\u200eb\u061c"));
     }
   }
 });
