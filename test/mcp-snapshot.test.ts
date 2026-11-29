@@ -520,6 +520,52 @@ it.effect("a placeholder the Registry did not declare becomes a required input",
   }),
 );
 
+it.effect("an undeclared placeholder in a header value is a secret input, never a literal", () =>
+  Effect.gen(function* () {
+    const entry = yield* snapshot({
+      remotes: [
+        {
+          type: "sse",
+          url: "https://example.com/{tenant}",
+          headers: [{ name: "Authorization", value: "Bearer {token}" }],
+        },
+      ],
+    });
+    assert.deepStrictEqual(entry.inputs, [
+      { name: "token", kind: "variable", required: true, secret: true, env: "SRV_TOKEN" },
+      { name: "tenant", kind: "variable", required: true },
+    ]);
+    const launch = toLaunch(resolveMcp(entry), (name) => `$${name}`);
+    assert.deepStrictEqual(launch.type === "remote" && launch.headers, {
+      Authorization: "Bearer $SRV_TOKEN",
+    });
+  }),
+);
+
+it.effect("a placeholder name is anything launch can fill, such as {scope/name}", () =>
+  Effect.gen(function* () {
+    const entry = yield* snapshot({
+      packages: [
+        {
+          registryType: "npm",
+          identifier: "x",
+          version: "1.0.0",
+          packageArguments: [
+            { type: "positional", value: "{scope/name}" },
+            { type: "positional", value: '{"json": 1}' },
+          ],
+          ...stdio,
+        },
+      ],
+    });
+    assert.deepStrictEqual(entry.inputs, [
+      { name: "scope/name", kind: "variable", required: true },
+    ]);
+    const launch = toLaunch(resolveMcp(entry, { "scope/name": "v" }), (name) => `$${name}`);
+    assert.deepStrictEqual(launch.type === "stdio" && launch.args, ["x@1.0.0", "v", '{"json": 1}']);
+  }),
+);
+
 const npm = { registryType: "npm", identifier: "x", version: "1.0.0", ...stdio };
 
 it.effect.each([
@@ -550,6 +596,18 @@ it.effect.each([
       ],
     },
     field: "input K choice",
+  },
+  {
+    title: "an empty default",
+    server: {
+      packages: [{ ...npm, packageArguments: [{ type: "named", name: "--m", default: "" }] }],
+    },
+    field: "input m default",
+  },
+  {
+    title: "an empty environment variable value",
+    server: { packages: [{ ...npm, environmentVariables: [{ name: "K", value: "" }] }] },
+    field: "input K default",
   },
   {
     title: "a tab in an argument value",

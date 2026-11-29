@@ -1,7 +1,13 @@
 import { Effect, Schema } from "effect";
 import { entryText } from "./entry-text.ts";
 import { CliMessageError } from "./errors.ts";
-import { ENV_NAME_PATTERN, MCP_NAME_PATTERN, type McpEntry, ociVersion } from "./mcp-entry.ts";
+import {
+  ENV_NAME_PATTERN,
+  MCP_NAME_PATTERN,
+  PLACEHOLDER_PATTERN,
+  type McpEntry,
+  ociVersion,
+} from "./mcp-entry.ts";
 import { defaultEnvVarName, toEnvVarName } from "./mcp-inputs.ts";
 import type {
   RegistryInput,
@@ -56,13 +62,15 @@ const declaration = (
 ): Input => ({
   name,
   kind,
+  // An empty description says nothing, so it counts as absent.
   ...(from.description ? { description: from.description } : {}),
   ...(from.isRequired ? { required: true } : {}),
   ...(from.isSecret ? { secret: true } : {}),
   ...(from.format !== undefined && FORMATS.includes(from.format)
     ? { format: from.format as NonNullable<Input["format"]> }
     : {}),
-  ...(!from.isSecret && from.default ? { default: from.default } : {}),
+  // An empty default is kept so checkTexts rejects it: it cannot be stored, and dropping it would change the server.
+  ...(!from.isSecret && from.default !== undefined ? { default: from.default } : {}),
   ...(from.choices?.length ? { choices: from.choices } : {}),
   ...(from.isSecret && kind === "variable" ? { env: defaultEnvVarName(entryName, name) } : {}),
   // The Agent keeps the real name as the key; only the reference needs a valid identifier.
@@ -70,10 +78,15 @@ const declaration = (
 });
 
 // A `{name}` the Registry never declared still needs an input, or it reaches the Agent as literal text.
-// Names are word-like, so a JSON value such as {"a":1} is not mistaken for a placeholder.
-const declareUndeclared = (text: string, collected: Collected, declare: Declare) => {
-  for (const [, name] of text.matchAll(/\{([\w.-]+)\}/gu))
-    if (!collected.has(name!)) declare(name!, { isRequired: true });
+// ADR 0008: a header value is where tokens go, so an input inferred there is secret and stays an env reference.
+const declareUndeclared = (
+  text: string,
+  collected: Collected,
+  declare: Declare,
+  isSecret = false,
+) => {
+  for (const [, name] of text.matchAll(PLACEHOLDER_PATTERN))
+    if (!collected.has(name!)) declare(name!, { isRequired: true, isSecret });
 };
 
 // ADR 0006: arguments become token lists; each `{var}` template stays and its variable becomes an input.
@@ -173,7 +186,7 @@ const packageEntry = (
   for (const env of pkg.environmentVariables ?? []) {
     if (!env.name) throw new Unsupported("An environment variable has no name.");
     // shortcut: an env value with a {var} template is rejected, store such a server by hand.
-    if (env.value !== undefined && /\{[^{}]+\}/u.test(env.value))
+    if (env.value !== undefined && new RegExp(PLACEHOLDER_PATTERN).test(env.value))
       throw new Unsupported(`Environment variable ${env.name} uses a templated value.`);
     declare("env")(
       env.name,
@@ -228,7 +241,7 @@ const remoteEntry = (
     if (header.value === undefined) variable(header.name, header);
     else {
       for (const [name, from] of Object.entries(header.variables ?? {})) variable(name, from);
-      declareUndeclared(header.value, collected, variable);
+      declareUndeclared(header.value, collected, variable, true);
     }
     return { name: header.name, value: header.value ?? `{${header.name}}` };
   });

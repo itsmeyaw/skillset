@@ -2,6 +2,11 @@ import { Schema } from "effect";
 import { entryText } from "./entry-text.ts";
 
 export const MCP_NAME_PATTERN = /^[A-Za-z0-9._-]+$/u;
+// A `{name}` placeholder: Registry variable names are free-form, but quotes, colons, commas and
+// whitespace never start a name, so a JSON value such as {"a": 1} is not mistaken for one.
+// Snapshot detection and launch substitution share this, so they always agree.
+export const PLACEHOLDER_PATTERN = /\{([^\s{}"':,]+)\}/gu;
+
 export const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 export const HEADER_NAME_PATTERN = /^[A-Za-z0-9-]+$/u;
 
