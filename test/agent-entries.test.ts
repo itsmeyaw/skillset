@@ -144,7 +144,7 @@ it.each([
   ["linux", `/home/me/.config/${rooStorage}`],
   ["win32", `/home/me/AppData/Roaming/${rooStorage}`],
 ] as const)("roo keeps its global servers in VS Code storage on %s", (platform, expected) => {
-  assert.strictEqual(rooGlobalFile("/home/me", platform), expected);
+  assert.strictEqual(rooGlobalFile("/home/me", platform, {}), expected);
 });
 
 it.each([
@@ -154,6 +154,27 @@ it.each([
 ] as const)(
   "windsurf keeps its global servers in the Devin config directory on %s",
   (platform, expected) => {
-    assert.strictEqual(windsurfGlobalFile("/home/me", platform), expected);
+    assert.strictEqual(windsurfGlobalFile("/home/me", platform, {}), expected);
   },
 );
+
+it.each([
+  ["roo", rooGlobalFile, rooStorage],
+  ["windsurf", windsurfGlobalFile, "devin/mcp_config.json"],
+] as const)("%s follows XDG_CONFIG_HOME on linux and APPDATA on win32", (_id, globalFile, tail) => {
+  const xdg = { XDG_CONFIG_HOME: "/xdg" };
+  assert.strictEqual(globalFile("/home/me", "linux", xdg), `/xdg/${tail}`);
+  assert.strictEqual(
+    globalFile("/home/me", "win32", { APPDATA: "D:\\Roaming" }),
+    `D:\\Roaming/${tail}`,
+  );
+  assert.strictEqual(globalFile("/home/me", "win32", xdg), `/home/me/AppData/Roaming/${tail}`);
+  assert.strictEqual(
+    globalFile("/home/me", "linux", { XDG_CONFIG_HOME: "", APPDATA: "D:\\Roaming" }),
+    `/home/me/.config/${tail}`,
+  );
+  assert.strictEqual(
+    globalFile("/home/me", "win32", { APPDATA: "" }),
+    `/home/me/AppData/Roaming/${tail}`,
+  );
+});

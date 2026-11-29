@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import type { ResolvedMcp } from "../mcp-inputs.ts";
 import type { Agent } from "./agent.ts";
+import type { Env } from "../user-skillset.ts";
+import { configHome } from "./config-home.ts";
 import { toLaunch } from "./launch.ts";
 
 // Devin Desktop (Windsurf) docs, "Config Interpolation" (https://docs.devin.ai/windsurf/plugins/cascade/mcp.md):
@@ -28,22 +30,17 @@ export const windsurfEntry = (resolved: ResolvedMcp) => {
 // Devin Desktop docs, "Devin Local Customizations": .devin/mcp_config.json per project, ~/.config/devin/mcp_config.json
 // per user (%APPDATA%/devin on Windows). The legacy Windsurf file ~/.codeium/windsurf/mcp_config.json (key serverUrl)
 // is only imported by the editor's discovery setting, so it is not written.
-// shortcut: $XDG_CONFIG_HOME is ignored, revisit if users report the file in the wrong place.
-export const windsurfGlobalFile = (home: string, platform: string) =>
-  join(
-    platform === "win32" ? join(home, "AppData", "Roaming") : join(home, ".config"),
-    "devin",
-    "mcp_config.json",
-  );
+export const windsurfGlobalFile = (home: string, platform: string, env: Env) =>
+  join(configHome(home, platform, env), "devin", "mcp_config.json");
 
 export const windsurf: Agent = {
   id: "windsurf",
   name: "Windsurf",
-  file: (scope, { paths }) =>
+  file: (scope, { paths, env }) =>
     Effect.succeed(
       scope === "project"
         ? join(paths.cwd, ".devin", "mcp_config.json")
-        : windsurfGlobalFile(paths.home, process.platform),
+        : windsurfGlobalFile(paths.home, process.platform, env),
     ),
   keyPath: ["mcpServers"],
   entry: windsurfEntry,
