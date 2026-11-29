@@ -105,10 +105,12 @@ it.effect("a fresh foreign lock makes the write wait, then fail naming the lock"
     yield* fs.makeDirectory(`${file}.lock`);
 
     const fiber = yield* writeFileAtomic(file, "new", "old").pipe(Effect.flip, Effect.forkChild);
-    while (fiber.pollUnsafe() === undefined) {
+    // Retry gives up after ~5 s of virtual time; the cap fails fast if retry ever stops.
+    for (let i = 0; i < 100 && fiber.pollUnsafe() === undefined; i++) {
       yield* TestClock.adjust("1 second");
       yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 2)));
     }
+    assert.isDefined(fiber.pollUnsafe(), "write still waiting after 100 s of virtual time");
     const error = yield* Fiber.join(fiber);
     assert.include(error.message, `${file}.lock`);
     assert.strictEqual(yield* fs.readFileString(file), "old");
