@@ -98,7 +98,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/itsmeyaw/skillset.git"
+    "url": "git+https://github.com/itsmeyaw/skillset.git"
   },
   "bin": {
     "skillset": "dist/bin.js"
@@ -118,7 +118,7 @@
     "format": "oxfmt --write",
     "format:check": "oxfmt --check",
     "test": "vitest run",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "install:local": "pnpm build && npm link",
     "schema:generate": "node scripts/generate-schema.ts",
     "changeset": "changeset",
