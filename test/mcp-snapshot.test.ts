@@ -463,3 +463,44 @@ it.effect("an env var declared after an argument variable keeps its fixed defaul
     ]);
   }),
 );
+
+it.effect("a placeholder the Registry did not declare becomes a required input", () =>
+  Effect.gen(function* () {
+    const pkg = yield* snapshot({
+      packages: [
+        {
+          registryType: "npm",
+          identifier: "x",
+          version: "1.0.0",
+          packageArguments: [
+            { type: "named", name: "--region", value: "{region}" },
+            { type: "positional", value: "{root}/{declared}", variables: { declared: {} } },
+            { type: "positional", value: '{"json":1}' },
+          ],
+          ...stdio,
+        },
+      ],
+    });
+    assert.deepStrictEqual(pkg.inputs, [
+      { name: "region", kind: "variable", required: true },
+      { name: "declared", kind: "variable" },
+      { name: "root", kind: "variable", required: true },
+    ]);
+    const remote = yield* snapshot({
+      remotes: [
+        {
+          type: "sse",
+          url: "https://example.com/{tenant}",
+          headers: [{ name: "Authorization", value: "Bearer {token}" }],
+        },
+      ],
+    });
+    assert.deepStrictEqual(
+      remote.inputs?.map(({ name, required }) => [name, required]),
+      [
+        ["token", true],
+        ["tenant", true],
+      ],
+    );
+  }),
+);

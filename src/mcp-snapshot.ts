@@ -11,6 +11,8 @@ import type {
 } from "./registry.ts";
 
 type Input = NonNullable<McpEntry["inputs"]>[number];
+type Declare = (name: string, from: RegistryVariable) => void;
+type Collected = ReturnType<typeof collectInputs>;
 
 // Spec #37, User Story 11: a server offers packages and remotes; the curator keeps exactly one.
 export type LaunchChoice =
@@ -66,11 +68,19 @@ const declaration = (
   ...(kind === "env" && !ENV_NAME_PATTERN.test(name) ? { env: toEnvVarName(name) } : {}),
 });
 
+// A `{name}` the Registry never declared still needs an input, or it reaches the Agent as literal text.
+// Names are word-like, so a JSON value such as {"a":1} is not mistaken for a placeholder.
+const declareUndeclared = (text: string, collected: Collected, declare: Declare) => {
+  for (const [, name] of text.matchAll(/\{([\w.-]+)\}/gu))
+    if (!collected.has(name!)) declare(name!, { isRequired: true });
+};
+
 // ADR 0006: arguments become token lists; each `{var}` template stays and its variable becomes an input.
 // shortcut: isRepeated arguments appear once, add more tokens in the Skillset file by hand.
 const argumentTokens = (
   argument: RegistryInput,
-  declare: (name: string, from: RegistryVariable) => void,
+  collected: Collected,
+  declare: Declare,
 ): ReadonlyArray<string> => {
   const named = argument.type === "named";
   if (!named && argument.type !== "positional")
@@ -86,7 +96,10 @@ const argumentTokens = (
     if (!hint) throw new Unsupported("A positional argument has neither a value nor a hint.");
     declare(hint, argument);
     value = `{${hint}}`;
-  } else for (const [name, from] of Object.entries(argument.variables ?? {})) declare(name, from);
+  } else {
+    for (const [name, from] of Object.entries(argument.variables ?? {})) declare(name, from);
+    declareUndeclared(value, collected, declare);
+  }
   return named ? [argument.name!, value] : [value];
 };
 
@@ -112,7 +125,7 @@ const collectInputs = (entryName: string) => {
   };
   const inputs = () =>
     [...declared].map(([name, { kind, from }]) => declaration(entryName, kind, name, from));
-  return { inputs, declare };
+  return { inputs, declare, has: (name: string) => declared.has(name) };
 };
 
 const withInputs = (inputs: ReadonlyArray<Input>) => (inputs.length > 0 ? { inputs } : {});
@@ -148,9 +161,12 @@ const packageEntry = (
   const version = pkg.version ?? (pkg.registryType === "oci" ? ociVersion(pkg.identifier) : "");
   if (!version || version === "latest")
     throw new Unsupported(`Package ${pkg.identifier} names no exact version.`);
-  const { inputs, declare } = collectInputs(entryName);
+  const collected = collectInputs(entryName);
+  const { inputs, declare } = collected;
   const tokens = (arguments_: ReadonlyArray<RegistryInput> | null | undefined) =>
-    (arguments_ ?? []).flatMap((argument) => argumentTokens(argument, declare("variable")));
+    (arguments_ ?? []).flatMap((argument) =>
+      argumentTokens(argument, collected, declare("variable")),
+    );
   const runtimeArguments = tokens(pkg.runtimeArguments);
   const packageArguments = tokens(pkg.packageArguments);
   for (const env of pkg.environmentVariables ?? []) {
@@ -202,15 +218,20 @@ const remoteEntry = (
 ): Pick<McpEntry, "launch" | "inputs"> => {
   const unsupported = unsupportedRemote(remote);
   if (unsupported !== undefined) throw new Unsupported(unsupported);
-  const { inputs, declare } = collectInputs(entryName);
+  const collected = collectInputs(entryName);
+  const { inputs, declare } = collected;
   const variable = declare("variable");
   for (const [name, from] of Object.entries(remote.variables ?? {})) variable(name, from);
   const headers = (remote.headers ?? []).map((header) => {
     if (!header.name) throw new Unsupported("A header has no name.");
     if (header.value === undefined) variable(header.name, header);
-    else for (const [name, from] of Object.entries(header.variables ?? {})) variable(name, from);
+    else {
+      for (const [name, from] of Object.entries(header.variables ?? {})) variable(name, from);
+      declareUndeclared(header.value, collected, variable);
+    }
     return { name: header.name, value: header.value ?? `{${header.name}}` };
   });
+  declareUndeclared(remote.url, collected, variable);
   return {
     launch: {
       type: "remote",
