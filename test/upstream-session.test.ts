@@ -62,6 +62,40 @@ it("fetches one clone for Source spellings of the same remote and commit", async
   expect(fetches).toBe(1);
 });
 
+it("retries a failed fetch on a later lookup while sharing the in-flight one", async () => {
+  const commit = "a".repeat(40);
+  let fetches = 0;
+  const result = await Effect.runPromise(
+    withUpstreamSession(
+      () =>
+        Effect.gen(function* () {
+          fetches += 1;
+          yield* Effect.sleep("20 millis");
+          if (fetches === 1) return yield* new UpstreamError({ message: "network down" });
+          return { skills: [{ name: "a", description: "" }] };
+        }),
+      () => Effect.succeed({ installed: [], skipped: [], failed: [] }),
+      (session) =>
+        Effect.gen(function* () {
+          const concurrent = yield* Effect.all(
+            [
+              Effect.exit(session.list("owner/repo", commit)),
+              Effect.exit(session.list("owner/repo", commit)),
+            ],
+            { concurrency: "unbounded" },
+          );
+          const fetchesAfterConcurrent = fetches;
+          const retried = yield* session.list("owner/repo", commit);
+          return { concurrent, retried, fetchesAfterConcurrent };
+        }),
+    ),
+  );
+  expect(result.concurrent.every((exit) => exit._tag === "Failure")).toBe(true);
+  expect(result.fetchesAfterConcurrent).toBe(1);
+  expect(result.retried).toEqual([{ name: "a", description: "" }]);
+  expect(fetches).toBe(2);
+});
+
 it("keeps earlier groups' results when a later write throws", async () => {
   const commit = "a".repeat(40);
   const result = await Effect.runPromise(

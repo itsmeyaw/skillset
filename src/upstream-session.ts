@@ -28,7 +28,15 @@ export const withUpstreamSession = <Handle extends Source, A, E, R>(
         if (cached) return yield* Deferred.await(cached);
         const pending = Deferred.makeUnsafe<Handle, UpstreamError>();
         cache.set(key, pending);
-        yield* fetch(remote, commit).pipe(Deferred.into(pending));
+        yield* fetch(remote, commit).pipe(
+          // A failed fetch must not stay cached, or a retry would replay the error.
+          Effect.onError(() =>
+            Effect.sync(() => {
+              if (cache.get(key) === pending) cache.delete(key);
+            }),
+          ),
+          Deferred.into(pending),
+        );
         return yield* Deferred.await(pending);
       });
       const get = (remote: string, commit: string) =>
