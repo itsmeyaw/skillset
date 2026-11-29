@@ -581,6 +581,7 @@ it.effect("install stops after an upstream install reports a failed target", () 
     });
     assert.strictEqual(result.code, 1);
     assert.match(result.err.join("\n"), /failed.*second\/repo/i);
+    assert.include(result.err.join("\n"), "not attempted: gamma");
     assert.isTrue(yield* fs.exists(`${dir}/project/universal/alpha`));
     assert.isFalse(yield* fs.exists(`${dir}/project/universal/gamma`));
     assert.deepStrictEqual(

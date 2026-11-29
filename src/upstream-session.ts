@@ -78,7 +78,20 @@ export const withUpstreamSession = <Handle extends Source, A, E, R>(
           const skipped: Array<InstallOutcome["skipped"][number]> = [];
           const failed: Array<InstallOutcome["failed"][number]> = [];
           for (const group of checked) {
-            const result = yield* write(group.source, group.names, choices);
+            // A thrown write becomes a failed target, so earlier groups stay reported.
+            const result = yield* write(group.source, group.names, choices).pipe(
+              Effect.catchTag("UpstreamError", ({ message }) =>
+                Effect.succeed<InstallOutcome>({
+                  installed: [],
+                  skipped: [],
+                  failed: group.names.map((skill) => ({
+                    skill,
+                    agent: choices.agents?.join(", ") ?? "all",
+                    message,
+                  })),
+                }),
+              ),
+            );
             installed.push(...result.installed.map(({ skill, agent }) => ({ skill, agent })));
             skipped.push(
               ...result.skipped.map(({ skill, agent, reason }) => ({ skill, agent, reason })),

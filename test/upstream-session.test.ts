@@ -1,5 +1,6 @@
 import { Deferred, Effect } from "effect";
 import { expect, it } from "vitest";
+import { UpstreamError } from "../src/errors.ts";
 import { withUpstreamSession } from "../src/upstream-session.ts";
 
 it("fetches Sources concurrently", async () => {
@@ -59,4 +60,37 @@ it("fetches one clone for Source spellings of the same remote and commit", async
     ),
   );
   expect(fetches).toBe(1);
+});
+
+it("keeps earlier groups' results when a later write throws", async () => {
+  const commit = "a".repeat(40);
+  const result = await Effect.runPromise(
+    withUpstreamSession(
+      (remote) =>
+        Effect.succeed({
+          remote,
+          skills: [{ name: remote.includes("/one") ? "a" : "b", description: "" }],
+        }),
+      (source, names) =>
+        source.remote.includes("/two")
+          ? Effect.fail(new UpstreamError({ message: "lock write failed" }))
+          : Effect.succeed({
+              installed: names.map((skill) => ({ skill, agent: "x" })),
+              skipped: [],
+              failed: [],
+            }),
+      (session) =>
+        session.install(
+          [
+            { name: "a", source: "owner/one", commit },
+            { name: "b", source: "owner/two", commit },
+          ],
+          { scope: "project", mode: "copy" },
+        ),
+    ),
+  );
+  expect(result.installed.map(({ skill }) => skill)).toEqual(["a"]);
+  expect(result.failed.map(({ skill, message }) => ({ skill, message }))).toEqual([
+    { skill: "b", message: "lock write failed" },
+  ]);
 });
