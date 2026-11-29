@@ -1,4 +1,5 @@
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
+import { entryText } from "./entry-text.ts";
 import { CliMessageError } from "./errors.ts";
 import { ENV_NAME_PATTERN, MCP_NAME_PATTERN, type McpEntry, ociVersion } from "./mcp-entry.ts";
 import { defaultEnvVarName, toEnvVarName } from "./mcp-inputs.ts";
@@ -243,6 +244,31 @@ const remoteEntry = (
   };
 };
 
+const isEntryText = Schema.is(entryText);
+
+// The Skillset file accepts only entryText, so say which Registry text it rejects before the write does.
+const checkTexts = ({ launch, inputs }: McpEntry, server: string) => {
+  const texts: Array<[string, string | undefined]> = [];
+  if (launch.type === "package") {
+    texts.push(["runtime hint", launch.runtimeHint]);
+    for (const text of launch.runtimeArguments ?? []) texts.push(["runtime argument", text]);
+    for (const text of launch.packageArguments ?? []) texts.push(["package argument", text]);
+  } else if (launch.type === "remote") {
+    texts.push(["URL", launch.url]);
+    for (const { name, value } of launch.headers ?? []) texts.push([`header ${name}`, value]);
+  }
+  for (const input of inputs ?? []) {
+    const at = `input ${input.name}`;
+    texts.push([`${at} description`, input.description], [`${at} default`, input.default]);
+    for (const choice of input.choices ?? []) texts.push([`${at} choice`, choice]);
+  }
+  for (const [field, text] of texts)
+    if (text !== undefined && !isEntryText(text))
+      throw new Unsupported(
+        `Server ${server} has a ${field} that is empty or holds a control character such as a newline.`,
+      );
+};
+
 // Spec #37, Modules: a pure snapshot of one chosen launch option, plus the Registry origin.
 export const snapshotRegistryEntry = (input: {
   readonly registry: string;
@@ -252,7 +278,7 @@ export const snapshotRegistryEntry = (input: {
 }) =>
   Effect.try({
     try: (): McpEntry => {
-      return {
+      const entry: McpEntry = {
         name: input.name,
         ...(input.choice.kind === "remote"
           ? remoteEntry(input.choice.remote, input.name)
@@ -263,6 +289,8 @@ export const snapshotRegistryEntry = (input: {
           version: input.server.version,
         },
       };
+      checkTexts(entry, input.server.name);
+      return entry;
     },
     catch: (error) =>
       new CliMessageError({

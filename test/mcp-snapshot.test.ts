@@ -504,3 +504,54 @@ it.effect("a placeholder the Registry did not declare becomes a required input",
     );
   }),
 );
+
+const npm = { registryType: "npm", identifier: "x", version: "1.0.0", ...stdio };
+
+it.effect.each([
+  {
+    title: "a multi-line description",
+    server: {
+      packages: [
+        {
+          ...npm,
+          environmentVariables: [{ name: "K", description: "one\ntwo", isRequired: true }],
+        },
+      ],
+    },
+    field: "input K description",
+  },
+  {
+    title: "a newline in a default",
+    server: {
+      packages: [{ ...npm, packageArguments: [{ type: "named", name: "--m", default: "a\nb" }] }],
+    },
+    field: "input m default",
+  },
+  {
+    title: "an empty choice",
+    server: {
+      packages: [
+        { ...npm, environmentVariables: [{ name: "K", choices: ["a", ""], isRequired: true }] },
+      ],
+    },
+    field: "input K choice",
+  },
+  {
+    title: "a tab in an argument value",
+    server: { packages: [{ ...npm, packageArguments: [{ type: "positional", value: "a\tb" }] }] },
+    field: "package argument",
+  },
+  {
+    title: "an empty header value",
+    server: {
+      remotes: [{ type: "sse", url: "https://e.com", headers: [{ name: "X", value: "" }] }],
+    },
+    field: "header X",
+  },
+])("snapshot rejects $title naming the field", ({ server, field }) =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip(snapshot(server));
+    assert.include(error.message, "Server io.github.o/srv");
+    assert.include(error.message, field);
+  }),
+);
