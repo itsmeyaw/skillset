@@ -25,13 +25,13 @@ Requires [Node.js](https://nodejs.org) 22.20.0 or later and [Git](https://git-sc
 macOS, Linux and WSL:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/itsmeyaw/skillset/main/install.sh | sh
+curl -fsSL https://skillset.itsmeyaw.id/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/itsmeyaw/skillset/main/install.ps1 | iex
+irm https://skillset.itsmeyaw.id/install.ps1 | iex
 ```
 
 The scripts check for Node and Git, run `npm install -g @itsmeyaw/skillset`, then show the installed version and how to set up shell completion. Set `SKILLSET_VERSION` to pin a version. Running a script again upgrades to the latest.

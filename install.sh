@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install Skillset. Needs Node.js >= 22.20.0, npm and git.
-#   curl -fsSL https://raw.githubusercontent.com/itsmeyaw/skillset/main/install.sh | sh
+#   curl -fsSL https://skillset.itsmeyaw.id/install.sh | sh
 # Pin a version: curl -fsSL <url> | SKILLSET_VERSION=0.4.1 sh
 # Everything is inside main, called on the last line, so a truncated download runs nothing.
 
