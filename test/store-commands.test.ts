@@ -10,7 +10,7 @@ it.effect("commands report the same missing Skillset", () =>
     for (const args of [["install", "-y"], ["list"], ["skill", "rm", "--all"], ["skill", "up"]]) {
       const result = yield* runCli([...args, "--set", file]);
       assert.strictEqual(result.code, 1);
-      const hint = args[0] === "install" ? ". To install a skill, use `skillset add`." : "";
+      const hint = args[0] === "install" ? ". To install a skill, use `skillset skill add`." : "";
       assert.include(result.err.join("\n"), `Cannot find Skillset "${file}" in ${file}${hint}`);
     }
   }).pipe(Effect.provide(NodeFileSystem.layer)),

@@ -251,7 +251,7 @@ it.effect("install rejects non-Skillset and missing references without writing",
         assert.strictEqual(result.code, 1);
         assert.include(
           result.err.join("\n"),
-          `Cannot find Skillset "${arg}" in ${location}. To install a skill, use \`skillset add\`.`,
+          `Cannot find Skillset "${arg}" in ${location}. To install a skill, use \`skillset skill add\`.`,
         );
       }
       // Issue #22: --set and positional references report the same missing-file error.
@@ -259,7 +259,7 @@ it.effect("install rejects non-Skillset and missing references without writing",
       assert.strictEqual(flagged.code, 1);
       assert.include(
         flagged.err.join("\n"),
-        `Cannot find Skillset "missing-set" in ${home}/missing-set.json. To install a skill, use \`skillset add\`.`,
+        `Cannot find Skillset "missing-set" in ${home}/missing-set.json. To install a skill, use \`skillset skill add\`.`,
       );
       const defaultSet = spawnSync(
         process.execPath,
@@ -269,7 +269,7 @@ it.effect("install rejects non-Skillset and missing references without writing",
       assert.strictEqual(defaultSet.status, 1);
       assert.include(
         defaultSet.stderr,
-        'Cannot find Skillset "./skillset.json" in ./skillset.json. To install a skill, use `skillset add`.',
+        'Cannot find Skillset "./skillset.json" in ./skillset.json. To install a skill, use `skillset skill add`.',
       );
       assert.deepStrictEqual(yield* fs.readDirectory(dir), []);
       assert.isFalse(yield* fs.exists(home));

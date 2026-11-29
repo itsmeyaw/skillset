@@ -56,7 +56,7 @@ export const openSkillset = Effect.fn("openSkillset")(function* (
   }
   if (isHttpUrl(reference))
     return yield* new CliMessageError({ message: "Skillset URLs must use HTTPS." });
-  const hint = install ? ". To install a skill, use `skillset add`." : "";
+  const hint = install ? ". To install a skill, use `skillset skill add`." : "";
   const missingMessage = (location: string) =>
     `Cannot find Skillset "${reference}" in ${location}${hint}`;
   const path = yield* resolveSet(
