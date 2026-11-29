@@ -314,6 +314,8 @@ it("resolves a suffixless HTTP Git repository without changing its path", async 
     const backend = spawn("git", ["http-backend"], {
       env: {
         ...process.env,
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
         GIT_PROJECT_ROOT: cwd,
         GIT_HTTP_EXPORT_ALL: "1",
         PATH_INFO: url.pathname,
