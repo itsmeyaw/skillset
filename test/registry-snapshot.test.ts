@@ -248,6 +248,40 @@ it.effect("renewSnapshot keeps a curator-renamed secret env var and nothing else
       assert.strictEqual(env("token"), "COMPANY_TOKEN");
       assert.strictEqual(env("API_KEY"), undefined);
     }
+    const renamed: McpEntry = {
+      ...entry,
+      inputs: entry.inputs?.map((input) =>
+        input.name === "API_KEY" ? { ...input, env: "COMPANY_KEY" } : input,
+      ),
+    };
+    const again = yield* renew(renamed, npmServer("2.0.0"));
+    assert.isTrue("next" in again);
+    if ("next" in again)
+      assert.strictEqual(
+        again.next.inputs?.find((input) => input.name === "API_KEY")?.env,
+        "COMPANY_KEY",
+      );
+  }),
+);
+
+it.effect("renewSnapshot validates origin.registry like a given Registry URL", () =>
+  Effect.gen(function* () {
+    const entry = yield* entryAt("1.0.0");
+    const withRegistry = (registry: string): McpEntry => ({
+      ...entry,
+      origin: { ...entry.origin!, registry },
+    });
+    const secret = yield* renewSnapshot(withRegistry("https://user:pass@example.com")).pipe(
+      withFetch(),
+    );
+    assert.deepStrictEqual(secret, {
+      failed: "Registry URLs must not contain credentials, a query or a fragment.",
+    });
+    const slash = yield* renewSnapshot(withRegistry(`${OFFICIAL}/`)).pipe(
+      withFetch({ [latestUrl]: json(versionResponse(npmServer("2.0.0"))) }),
+    );
+    assert.isTrue("next" in slash);
+    if ("next" in slash) assert.strictEqual(slash.next.origin?.registry, OFFICIAL);
   }),
 );
 

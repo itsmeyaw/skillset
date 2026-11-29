@@ -146,7 +146,7 @@ const keepEnvNames = (previous: McpEntry, next: McpEntry): McpEntry =>
           const env = previous.inputs?.find(
             (old) => old.name === input.name && old.kind === input.kind,
           )?.env;
-          return env !== undefined && input.env !== undefined ? { ...input, env } : input;
+          return env !== undefined ? { ...input, env } : input;
         }),
       };
 
@@ -162,7 +162,10 @@ export const renewSnapshot = (entry: McpEntry) =>
     const { origin, launch } = entry;
     // A command launch has no Registry package or remote to renew.
     if (origin === undefined || launch.type === "command") return { skip: "manual" };
-    const found = yield* activeServer(origin.registry, origin.name, "latest").pipe(Effect.result);
+    // A hand-edited or shared file may hold a URL that `mcp add` would never have stored.
+    const base = yield* registryBase(origin.registry).pipe(Effect.result);
+    if (base._tag === "Failure") return { failed: base.failure.message };
+    const found = yield* activeServer(base.success, origin.name, "latest").pipe(Effect.result);
     if (found._tag === "Failure") return { failed: found.failure.message };
     const server = found.success;
     if (server.version === origin.version) return { skip: "current" };
@@ -172,7 +175,7 @@ export const renewSnapshot = (entry: McpEntry) =>
         failed: `${server.name} ${server.version} no longer offers an ${describeKind(launch)}`,
       };
     const snapshot = yield* snapshotRegistryEntry({
-      registry: origin.registry,
+      registry: base.success,
       server,
       choice,
       name: entry.name,
