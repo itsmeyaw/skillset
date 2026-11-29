@@ -111,6 +111,22 @@ it.effect("snapshotFromRegistry pages past a page with only inactive servers", (
   }),
 );
 
+it.effect("snapshotFromRegistry gives up on a Registry that only repeats inactive pages", () =>
+  Effect.gen(function* () {
+    const searching = { ...picker, searchTerm: () => Effect.succeed("serv") };
+    const inactive = page([versionResponse(npmServer("1.0.0"), "deleted")], "same");
+    const message = yield* failure(
+      snapshotFromRegistry({}, searching).pipe(
+        withFetch({ [listUrl()]: inactive, [listUrl("same")]: inactive }),
+      ),
+    );
+    assert.strictEqual(
+      message,
+      `Registry ${OFFICIAL} returned no active server in 50 pages matching "serv".`,
+    );
+  }),
+);
+
 it.effect(
   "snapshotFromRegistry rejects a short search term and an entry name it cannot store",
   () =>
