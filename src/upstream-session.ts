@@ -1,4 +1,4 @@
-import { Console, Effect, Scope } from "effect";
+import { Console, Deferred, Effect, Scope } from "effect";
 import { missingSkillsMessage, UpstreamError } from "./errors.ts";
 import { parseSource } from "./source.ts";
 import { type InstallChoices, type InstallOutcome, type UpstreamSession } from "./upstream.ts";
@@ -19,14 +19,17 @@ export const withUpstreamSession = <Handle extends Source, A, E, R>(
   Effect.scoped(
     Effect.gen(function* () {
       const scope = yield* Effect.scope;
-      const cache = new Map<string, Handle>();
+      // In-flight fetches are shared, so concurrent lookups of one remote clone it once.
+      const cache = new Map<string, Deferred.Deferred<Handle, UpstreamError>>();
       const getScoped = Effect.fn("Upstream.source")(function* (remote: string, commit: string) {
-        const key = JSON.stringify([remote, commit]);
+        // `owner/repo` and `https://github.com/owner/repo` differ only by the `.git` suffix.
+        const key = JSON.stringify([remote.replace(/\.git$/u, ""), commit]);
         const cached = cache.get(key);
-        if (cached) return cached;
-        const source = yield* fetch(remote, commit);
-        cache.set(key, source);
-        return source;
+        if (cached) return yield* Deferred.await(cached);
+        const pending = Deferred.makeUnsafe<Handle, UpstreamError>();
+        cache.set(key, pending);
+        yield* fetch(remote, commit).pipe(Deferred.into(pending));
+        return yield* Deferred.await(pending);
       });
       const get = (remote: string, commit: string) =>
         getScoped(remote, commit).pipe(Scope.provide(scope));

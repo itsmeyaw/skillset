@@ -34,3 +34,29 @@ it("fetches Sources concurrently", async () => {
   );
   expect(result.installed.map(({ skill }) => skill)).toEqual(["a", "b"]);
 });
+
+it("fetches one clone for Source spellings of the same remote and commit", async () => {
+  const commit = "a".repeat(40);
+  let fetches = 0;
+  await Effect.runPromise(
+    withUpstreamSession(
+      () =>
+        Effect.gen(function* () {
+          fetches += 1;
+          yield* Effect.sleep("20 millis");
+          return { skills: [{ name: "a", description: "" }] };
+        }),
+      () => Effect.succeed({ installed: [], skipped: [], failed: [] }),
+      (session) =>
+        session.install(
+          [
+            { name: "a", source: "owner/repo", commit },
+            { name: "a", source: "owner/repo#main", commit },
+            { name: "a", source: "https://github.com/owner/repo", commit },
+          ],
+          { scope: "project", mode: "copy" },
+        ),
+    ),
+  );
+  expect(fetches).toBe(1);
+});
