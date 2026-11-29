@@ -152,6 +152,22 @@ it.effect("a symlinked Agent config is updated through the link", () =>
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
 
+it.effect("an Agent config keeps its UTF-8 BOM when servers are installed", () =>
+  Effect.gen(function* () {
+    const { fs, cwd, run } = yield* setup;
+    const file = `${cwd}/.cursor/mcp.json`;
+    yield* fs.makeDirectory(`${cwd}/.cursor`, { recursive: true });
+    yield* fs.writeFileString(file, '\uFEFF{"other":1}\n');
+    const result = yield* run(["-y", "-a", "cursor"]);
+    assert.strictEqual(result.code, 0);
+    const bytes = yield* fs.readFile(file);
+    assert.deepStrictEqual(bytes.slice(0, 3), [0xef, 0xbb, 0xbf]);
+    const root = parse(new TextDecoder().decode(bytes));
+    assert.strictEqual(root.other, 1);
+    assert.deepStrictEqual(root.mcpServers, expectedServers(agents[0]!.toEntry));
+  }).pipe(Effect.provide(NodeFileSystem.layer)),
+);
+
 it.effect("a leftover temporary file does not block an Agent config write", () =>
   Effect.gen(function* () {
     const { fs, cwd, run } = yield* setup;

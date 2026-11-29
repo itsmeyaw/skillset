@@ -6,6 +6,8 @@ import { CliMessageError } from "../errors.ts";
 import type { Agent, McpInstallContext, McpOutcome, InstallScope } from "./agent.ts";
 import type { ResolvedMcp } from "../mcp-inputs.ts";
 
+const BOM = "\uFEFF";
+
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -43,9 +45,12 @@ export const installJsonMcp = Effect.fn("installJsonMcp")(function* (
       message: `Cannot update ${file}: ${reason}; the file was left untouched.`,
     });
   const exists = yield* fs.exists(file).pipe(Effect.mapError((error) => failure(error.message)));
-  const original = exists
-    ? yield* fs.readFileString(file).pipe(Effect.mapError((error) => failure(error.message)))
-    : "";
+  const bytes = exists
+    ? yield* fs.readFile(file).pipe(Effect.mapError((error) => failure(error.message)))
+    : new Uint8Array();
+  const hasBom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+  // Decoding drops the BOM, as `readFileString` in the write's staleness check does; it is put back on write.
+  const original = new TextDecoder().decode(bytes);
   let text = original.trim() === "" ? "{}" : original;
   const errors: Array<ParseError> = [];
   const root: unknown = parse(text, errors, { allowTrailingComma: true });
@@ -83,7 +88,11 @@ export const installJsonMcp = Effect.fn("installJsonMcp")(function* (
     outcomes.push({ name, file, status });
   }
   if (text !== original)
-    yield* writeFileAtomic(file, exists ? text : `${text}\n`, exists ? original : null).pipe(
+    yield* writeFileAtomic(
+      file,
+      exists ? `${hasBom ? BOM : ""}${text}` : `${text}\n`,
+      exists ? original : null,
+    ).pipe(
       Effect.mapError(
         (error) => new CliMessageError({ message: `Cannot write ${file}: ${error.message}` }),
       ),
