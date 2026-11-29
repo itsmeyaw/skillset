@@ -1,7 +1,8 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { Cause, Effect, FileSystem, Layer, Option, Queue, Runtime, Stdio, Terminal } from "effect";
 import { ChildProcessSpawner } from "effect/process";
@@ -297,3 +298,20 @@ export const makeGitFixture = async (prefix: string) => {
     ).trim();
   return { cwd, git, remove: () => rm(cwd, { recursive: true, force: true }) };
 };
+
+// Spawns the CLI with only PATH inherited, so the developer's HOME, XDG_* and SKILLSET_* never
+// leak in. A hung process is killed at the timeout and reports a null status.
+export const runBin = (
+  argv: ReadonlyArray<string>,
+  options: {
+    readonly cwd?: string;
+    readonly env?: Readonly<Record<string, string>>;
+    readonly timeout?: number;
+  } = {},
+) =>
+  spawnSync(process.execPath, [fileURLToPath(new URL("../src/bin.ts", import.meta.url)), ...argv], {
+    cwd: options.cwd,
+    env: { PATH: process.env.PATH, ...options.env },
+    encoding: "utf8",
+    timeout: options.timeout ?? 30_000,
+  });

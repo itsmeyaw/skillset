@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { makeGitFixture, withEnv } from "./harness.ts";
+import { makeGitFixture, runBin, withEnv } from "./harness.ts";
 
 it("withEnv sets variables for the callback and restores them afterwards", async () => {
   process.env.HARNESS_KEPT = "before";
@@ -44,4 +44,22 @@ it("makeGitFixture ignores the developer's global git config, hooks and template
   } finally {
     await rm(home, { recursive: true, force: true });
   }
+});
+
+it("runBin runs the CLI with a clean environment", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "skillset-harness-bin-"));
+  try {
+    const result = await withEnv({ SKILLSET_HOME: "/nonexistent-leak" }, () =>
+      runBin(["list"], { cwd: dir, env: { SKILLSET_HOME: dir } }),
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain("nonexistent-leak");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("runBin kills a hung process at its timeout", () => {
+  const result = runBin(["--version"], { timeout: 1 });
+  expect(result.status).toBeNull();
 });

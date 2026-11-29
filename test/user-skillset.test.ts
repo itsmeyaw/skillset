@@ -1,11 +1,9 @@
 import { NodeFileSystem } from "@effect/platform-node";
 import { assert, it } from "@effect/vitest";
 import { Effect, FileSystem, Option } from "effect";
-import { execFileSync, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { SCHEMA_URL } from "../src/skillset-file.ts";
 import { isUserSkillsetName, resolveSet, userDir } from "../src/user-skillset.ts";
-import { runCli } from "./harness.ts";
+import { runBin, runCli } from "./harness.ts";
 
 const resolve = (value?: string, env: Record<string, string | undefined> = {}) =>
   Effect.runSync(resolveSet(Option.fromNullishOr(value), env));
@@ -150,18 +148,10 @@ it.effect("CLI resolves a relative JSON path after a skill flag", () =>
       JSON.stringify({ $schema: SCHEMA_URL, skills: [] }),
     );
     yield* fs.writeFileString(`${dir}/skillset.json`, "not json");
-    const result = spawnSync(
-      process.execPath,
-      [
-        fileURLToPath(new URL("../src/bin.ts", import.meta.url)),
-        "install",
-        "-s",
-        "alpha",
-        "./set.json",
-        "-y",
-      ],
-      { cwd: dir, env: { ...process.env, SKILLSET_HOME: dir }, encoding: "utf8" },
-    );
+    const result = runBin(["install", "-s", "alpha", "./set.json", "-y"], {
+      cwd: dir,
+      env: { SKILLSET_HOME: dir },
+    });
     assert.strictEqual(result.status, 0);
     assert.include(result.stdout, "This Skillset is empty.");
   }).pipe(Effect.provide(NodeFileSystem.layer)),
@@ -176,19 +166,12 @@ it.effect("CLI process reads the User Skillset after a skill flag", () =>
       JSON.stringify({ $schema: SCHEMA_URL, skills: [] }),
     );
     yield* fs.writeFileString(`${dir}/skillset.json`, "not json");
-    const output = execFileSync(
-      process.execPath,
-      [
-        fileURLToPath(new URL("../src/bin.ts", import.meta.url)),
-        "install",
-        "-s",
-        "alpha",
-        "my-set",
-        "-y",
-      ],
-      { cwd: dir, env: { ...process.env, SKILLSET_HOME: dir }, encoding: "utf8" },
-    );
-    assert.include(output, "This Skillset is empty.");
+    const result = runBin(["install", "-s", "alpha", "my-set", "-y"], {
+      cwd: dir,
+      env: { SKILLSET_HOME: dir },
+    });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.include(result.stdout, "This Skillset is empty.");
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
 
@@ -261,11 +244,7 @@ it.effect("install rejects non-Skillset and missing references without writing",
         flagged.err.join("\n"),
         `Cannot find Skillset "missing-set" in ${home}/missing-set.json. To install a skill, use \`skillset skill add\`.`,
       );
-      const defaultSet = spawnSync(
-        process.execPath,
-        [fileURLToPath(new URL("../src/bin.ts", import.meta.url)), "install", "-y"],
-        { cwd: dir, env: { ...process.env, SKILLSET_HOME: home }, encoding: "utf8" },
-      );
+      const defaultSet = runBin(["install", "-y"], { cwd: dir, env: { SKILLSET_HOME: home } });
       assert.strictEqual(defaultSet.status, 1);
       assert.include(
         defaultSet.stderr,
@@ -368,22 +347,10 @@ it.effect("--set <name> fails without writing when HOME is empty", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dir = yield* fs.makeTempDirectoryScoped();
-    const { SKILLSET_HOME: _s, XDG_CONFIG_HOME: _x, ...rest } = process.env;
-    const result = spawnSync(
-      process.execPath,
-      [
-        fileURLToPath(new URL("../src/bin.ts", import.meta.url)),
-        "--set",
-        "mine",
-        "mcp",
-        "add",
-        "foo",
-        "--",
-        "echo",
-        "hi",
-      ],
-      { cwd: dir, env: { ...rest, HOME: "" }, encoding: "utf8" },
-    );
+    const result = runBin(["--set", "mine", "mcp", "add", "foo", "--", "echo", "hi"], {
+      cwd: dir,
+      env: { HOME: "" },
+    });
     assert.strictEqual(result.status, 1);
     assert.include(result.stderr, emptyHomeError);
     assert.deepStrictEqual(yield* fs.readDirectory(dir), []);
@@ -435,22 +402,10 @@ it.effect("--set <name> uses ~/.skillset under a non-empty HOME", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dir = yield* fs.makeTempDirectoryScoped();
-    const { SKILLSET_HOME: _s, XDG_CONFIG_HOME: _x, ...rest } = process.env;
-    const result = spawnSync(
-      process.execPath,
-      [
-        fileURLToPath(new URL("../src/bin.ts", import.meta.url)),
-        "--set",
-        "mine",
-        "mcp",
-        "add",
-        "foo",
-        "--",
-        "echo",
-        "hi",
-      ],
-      { cwd: dir, env: { ...rest, HOME: dir }, encoding: "utf8" },
-    );
+    const result = runBin(["--set", "mine", "mcp", "add", "foo", "--", "echo", "hi"], {
+      cwd: dir,
+      env: { HOME: dir },
+    });
     assert.strictEqual(result.status, 0);
     assert.isTrue(yield* fs.exists(`${dir}/.skillset/mine.json`));
   }).pipe(Effect.provide(NodeFileSystem.layer)),
