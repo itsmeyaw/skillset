@@ -29,6 +29,7 @@ export const mcpUpdate = Command.make(
       } else if ("failed" in renewal) warnings.push(`Warning: ${entry.name}: ${renewal.failed}`);
       else if (renewal.skip === "manual")
         notes.push(`${entry.name} is a manual MCP server; skipped`);
+      else notes.push(`${entry.name} is already at ${entry.origin?.version}`);
     }
     if (changes.length > 0) yield* store.save(skillset);
     for (const line of [...changes, ...notes]) yield* Console.log(line);

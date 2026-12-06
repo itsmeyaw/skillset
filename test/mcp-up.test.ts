@@ -91,6 +91,7 @@ it.effect(
       assert.strictEqual(result.code, 0);
       assert.deepStrictEqual(result.err, []);
       assert.include(result.out.join("\n"), "hand is a manual MCP server; skipped");
+      assert.include(result.out.join("\n"), "current is already at 1.0.0");
       assert.strictEqual(yield* fs.readFileString(file), before);
       const all = yield* runCli(["mcp", "up", "--set", file], { fetch });
       assert.strictEqual(all.code, 0);

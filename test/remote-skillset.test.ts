@@ -218,7 +218,7 @@ it.effect("quitting the Remote Skillset confirmation reports cancellation", () =
       fetch: fetchResponse(response),
     });
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
   }),
 );
 
@@ -304,6 +304,16 @@ it.effect.each([
 ])("rejects Remote Skillsets outside install: %s", (argv) =>
   Effect.gen(function* () {
     const result = yield* runCli(argv, {
+      fetch: () => Promise.reject(new Error("unexpected fetch")),
+    });
+    assert.strictEqual(result.code, 1);
+    assert.include(result.err.join("\n"), "Remote Skillsets can only be installed or listed.");
+  }),
+);
+
+it.effect("skill add --set <url> rejects the Remote Skillset before asking for a Source", () =>
+  Effect.gen(function* () {
+    const result = yield* runCli(["skill", "add", "--set", url, "-y"], {
       fetch: () => Promise.reject(new Error("unexpected fetch")),
     });
     assert.strictEqual(result.code, 1);

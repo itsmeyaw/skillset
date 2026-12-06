@@ -197,7 +197,7 @@ it.effect.each([
     const { file, fs, before } = yield* setup;
     const fetch = cannedFetch({ [listUrl("git")]: page([both]) });
     const result = yield* runCli(["mcp", "add", "--set", file], { tty: true, fetch, keys });
-    assert.include(result.out, "Cancelled");
+    assert.include(result.err, "Cancelled");
     assert.strictEqual(yield* fs.readFileString(file), before);
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );

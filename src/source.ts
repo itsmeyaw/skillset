@@ -25,6 +25,16 @@ const decodeRef = (ref: string | undefined): string | undefined => {
   }
 };
 
+// Spec #1, Source parsing: a Pin is lowercase hexadecimal, whichever form typed it.
+const normalizeRef = (ref: string | undefined): string | undefined =>
+  ref !== undefined && PIN_PATTERN.test(ref.toLowerCase()) ? ref.toLowerCase() : ref;
+
+// gitremote-helpers(7): any `<helper>::<address>` runs git-remote-<helper>, e.g. ext:: runs a command.
+export const unsupportedTransport = (source: string): { readonly error: string } | undefined => {
+  const helper = /^([^\s/:@]+)::/u.exec(source);
+  return helper ? { error: `Unsupported Git transport: ${helper[1]!.toLowerCase()}` } : undefined;
+};
+
 // RFC 3986 §3: parse HTTP Sources as URLs before classifying their paths.
 const validateHttpSource = (source: string): { readonly error: string } | undefined => {
   if (/^https?:\/\//iu.test(source)) {
@@ -98,8 +108,7 @@ const parsePinned = (source: string): ParsedSource | undefined => {
       stored: source,
       remote: githubRemote(pinned[1]!),
       displayRemote: pinned[1]!,
-      // Spec #1, Skillset file format: Pins use lowercase hexadecimal.
-      ref: PIN_PATTERN.test(pinned[2]!.toLowerCase()) ? pinned[2]!.toLowerCase() : pinned[2],
+      ref: normalizeRef(pinned[2]),
       fixed: true,
       skill: undefined,
     };
@@ -117,7 +126,7 @@ const parseRemote = (source: string): ParsedSource | undefined => {
     return {
       stored: source,
       remote: remote[1]!,
-      ref: decodeRef(remote[2]),
+      ref: normalizeRef(decodeRef(remote[2])),
       fixed: false,
       skill: undefined,
     };
@@ -135,7 +144,7 @@ const parseShorthand = (source: string): ParsedSource | { readonly error: string
     stored: source,
     remote: githubRemote(match[1]!),
     displayRemote: match[1]!,
-    ref: decodeRef(match[2]),
+    ref: normalizeRef(decodeRef(match[2])),
     fixed: false,
     skill: undefined,
   };
@@ -143,8 +152,8 @@ const parseShorthand = (source: string): ParsedSource | { readonly error: string
 
 // Spec #1, Source parsing module: retain the typed Source and separate the lookup ref.
 export const parseSource = (source: string): ParsedSource | { readonly error: string } => {
-  // git-remote-ext(1): ext:: executes an arbitrary helper command.
-  if (/^ext::/iu.test(source)) return { error: "Unsupported Git transport: ext" };
+  const transport = unsupportedTransport(source);
+  if (transport) return transport;
   // Spec #1, User Story 12: local paths cannot be pinned to a remote commit.
   if (/^(?:\.{1,2}(?:[/\\]|$)|~(?:[/\\]|$)|[/\\]|[a-z]:[/\\]|file:)/iu.test(source)) {
     return { error: "Local paths cannot be pinned; use a remote Git Source." };

@@ -148,22 +148,25 @@ it.effect("a tree URL with a full SHA still checks for a longer ref", () =>
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
 
-it.effect("add rejects the executable Git transport before calling Upstream", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const dir = yield* fs.makeTempDirectoryScoped();
-    const calls: Array<string> = [];
-    const result = yield* runCli(
-      ["skill", "add", "ext::helper", "--all", "--set", `${dir}/set.json`],
-      {
+for (const [source, helper] of [
+  ["ext::helper", "ext"],
+  ["helper::/tmp/x", "helper"],
+  ["fd::3", "fd"],
+] as const) {
+  it.effect(`add rejects the ${helper} Git transport before calling Upstream`, () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const calls: Array<string> = [];
+      const result = yield* runCli(["skill", "add", source, "--all", "--set", `${dir}/set.json`], {
         upstream: { calls },
-      },
-    );
-    assert.strictEqual(result.code, 1);
-    assert.include(result.err.join("\n"), "Unsupported Git transport: ext");
-    assert.deepStrictEqual(calls, []);
-  }).pipe(Effect.provide(NodeFileSystem.layer)),
-);
+      });
+      assert.strictEqual(result.code, 1);
+      assert.include(result.err.join("\n"), `Unsupported Git transport: ${helper}`);
+      assert.deepStrictEqual(calls, []);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+}
 
 // ADR 0003: add only edits the file unless installation is requested.
 it.effect("add -s writes without installing", () =>
@@ -372,7 +375,7 @@ it.effect("Ctrl+C cancels the Source prompt", () =>
     const ctrlC = { ...key("c"), key: { ...key("c").key, ctrl: true } };
     const result = yield* runCli(["add"], { tty: true, keys: [ctrlC] });
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
   }),
 );
 
@@ -428,7 +431,7 @@ it.effect("cancelling interactive add leaves the file absent", () =>
       upstream,
     });
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
     assert.isFalse(yield* fs.exists(file));
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
@@ -759,6 +762,27 @@ it.effect("add preserves an uppercase SHA while resolving its lowercase Pin", ()
     assert.deepStrictEqual(JSON.parse(yield* fs.readFileString(file)).skills, [
       { name: "alpha", source, commit },
     ]);
+  }).pipe(Effect.provide(NodeFileSystem.layer)),
+);
+
+it.effect("add pins an uppercase #SHA to its lowercase commit", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dir = yield* fs.makeTempDirectoryScoped();
+    const file = `${dir}/skillset.json`;
+    const source = `owner/repo#${"A".repeat(40)}`;
+    const calls: Array<string> = [];
+    const result = yield* runCli(["skill", "add", source, "-s", "alpha", "--set", file], {
+      upstream: {
+        calls,
+        skills: { [JSON.stringify(["https://github.com/owner/repo.git", commit])]: ["alpha"] },
+      },
+    });
+    assert.strictEqual(result.code, 0);
+    assert.deepStrictEqual(JSON.parse(yield* fs.readFileString(file)).skills, [
+      { name: "alpha", source, commit },
+    ]);
+    assert.notInclude(calls, "resolveRefs");
   }).pipe(Effect.provide(NodeFileSystem.layer)),
 );
 
@@ -1257,7 +1281,7 @@ it.effect("cancelling the retry prompt exits 130 without writing earlier Skill E
       upstream,
     });
     assert.strictEqual(result.code, 130);
-    assert.include(result.out.join("\n"), "Cancelled");
+    assert.include(result.err.join("\n"), "Cancelled");
     assert.include(result.err, "Warning: Ref HEAD not found in bad/repo");
     assert.isFalse(yield* fs.exists(file));
   }).pipe(Effect.provide(NodeFileSystem.layer)),

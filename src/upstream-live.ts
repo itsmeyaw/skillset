@@ -2,13 +2,11 @@ import { Effect, Layer, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { detectAgents, getSupportedAgents, installSkills, resolveSource } from "skills";
 import { PIN_PATTERN } from "./pin.ts";
+import { unsupportedTransport } from "./source.ts";
 import { UpstreamError } from "./errors.ts";
 import { Upstream, type SkillsAgent } from "./upstream.ts";
 import { withUpstreamSession } from "./upstream-session.ts";
 
-// Spec #1, User Story 12: never reinterpret rejected Sources as Git repositories.
-// git-remote-ext(1): ext:: executes an arbitrary helper command.
-const executableTransport = (remote: string) => /^ext::/iu.test(remote);
 const toAgent = ({ id, name, universal }: SkillsAgent): SkillsAgent => ({ id, name, universal });
 
 // git-ls-remote(1): peeled tags use ^{}; prefer them to tag objects and branches.
@@ -46,7 +44,9 @@ export const UpstreamLive = Layer.effect(
       Effect.acquireRelease(
         Effect.tryPromise({
           try: async () => {
-            if (executableTransport(remote)) throw new Error("Unsupported Git transport: ext");
+            // Spec #1, User Story 12: never reinterpret rejected Sources as Git repositories.
+            const transport = unsupportedTransport(remote);
+            if (transport) throw new Error(transport.error);
             try {
               return await resolveSource(remote, { ref: commit });
             } catch (error) {
@@ -79,8 +79,8 @@ export const UpstreamLive = Layer.effect(
           use,
         ),
       resolveRefs: Effect.fn("Upstream.resolveRefs")(function* (remote, refs) {
-        if (executableTransport(remote))
-          return yield* new UpstreamError({ message: "Unsupported Git transport: ext" });
+        const transport = unsupportedTransport(remote);
+        if (transport) return yield* new UpstreamError({ message: transport.error });
         const patterns = refs.flatMap((name) =>
           name === undefined
             ? ["HEAD"]

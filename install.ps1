@@ -1,6 +1,6 @@
 # Install Skillset. Needs Node.js >= 22.20.0, npm and git.
 #   irm https://skillset.itsmeyaw.id/install.ps1 | iex
-# Pin a version: $env:SKILLSET_VERSION = '0.4.1'; irm <url> | iex
+# Pin a version: $env:SKILLSET_VERSION = 'x.y.z'; irm <url> | iex
 # Everything is inside one script block, so a truncated download runs nothing.
 # npm.cmd and skillset.cmd are called by name: the .ps1 shims fail under the default Restricted execution policy.
 
@@ -47,7 +47,14 @@
     Write-Warning "$dir is not on your PATH. Add it in Environment Variables, then restart your terminal."
   }
 
-  $installed = & (Join-Path $dir 'skillset.cmd') --version
+  $shim = Join-Path $dir 'skillset.cmd'
+  if (-not (Test-Path $shim)) {
+    throw "$pkg installed, but $shim was not found."
+  }
+  $installed = (& $shim --version 2>&1 | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) {
+    throw "$pkg installed, but '$shim --version' failed:`n$installed"
+  }
   Write-Host ''
   Write-Host "Installed: $installed"
   Write-Host "Run 'skillset --help' to see the commands."

@@ -1,4 +1,4 @@
-import { packageArgv } from "../mcp-entry.ts";
+import { PLACEHOLDER_PATTERN, packageArgv } from "../mcp-entry.ts";
 import type { InputValue, ResolvedMcp } from "../mcp-inputs.ts";
 
 // What every Agent needs to start or reach a server, with inputs filled in.
@@ -25,7 +25,7 @@ export const toLaunch = (
     value === undefined ? "" : "literal" in value ? value.literal : envRef(value.envVar);
   // shortcut: an optional {var} with no value becomes an empty string, revisit if a server breaks on it.
   const fill = (text: string) =>
-    text.replace(/\{([^{}]+)\}/gu, (match, name: string) =>
+    text.replace(PLACEHOLDER_PATTERN, (match, name: string) =>
       Object.hasOwn(values, name) ? render(values[name]) : match,
     );
   const { launch } = entry;

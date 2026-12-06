@@ -1,6 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { NodeServices } from "@effect/platform-node";
@@ -8,14 +6,15 @@ import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Upstream } from "../src/upstream.ts";
 import { UpstreamLive } from "../src/upstream-live.ts";
-import { fakeUpstream } from "./harness.ts";
+import { fakeUpstream, makeGitFixture, setEnv } from "./harness.ts";
 
 describe.each(["live", "fake"] as const)("%s Upstream install contract", (adapter) => {
   let cwd: string;
   let commit: string;
   let later: string;
   const source = "https://github.com/contract/repo.git";
-  const previous: Record<string, string | undefined> = {};
+  let removeFixture: () => Promise<void>;
+  let restoreEnv: () => void;
 
   beforeEach(async () => {
     if (adapter === "live")
@@ -23,11 +22,11 @@ describe.each(["live", "fake"] as const)("%s Upstream install contract", (adapte
         "fetch",
         vi.fn(async () => new Response(null, { status: 404 })),
       );
-    cwd = await mkdtemp(join(tmpdir(), "skillset-contract-"));
-    const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+    const fixture = await makeGitFixture("skillset-contract-");
+    const { git } = fixture;
+    ({ cwd } = fixture);
+    removeFixture = fixture.remove;
     git("init", "-q", "-b", "main", "work");
-    git("-C", "work", "config", "user.name", "Test");
-    git("-C", "work", "config", "user.email", "test@example.com");
     await mkdir(join(cwd, "work", "skills", "alpha"), { recursive: true });
     await writeFile(
       join(cwd, "work", "skills", "alpha", "SKILL.md"),
@@ -52,26 +51,20 @@ describe.each(["live", "fake"] as const)("%s Upstream install contract", (adapte
     git("-C", "work", "commit", "-qam", "second");
     later = git("-C", "work", "rev-parse", "HEAD");
     git("clone", "-q", "--bare", "work", "repo.git");
-    for (const [key, value] of Object.entries({
+    restoreEnv = setEnv({
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: `url.${pathToFileURL(join(cwd, "repo.git")).href}.insteadOf`,
       GIT_CONFIG_VALUE_0: source,
       GIT_ALLOW_PROTOCOL: "file",
       DISABLE_TELEMETRY: "1",
       AI_AGENT: "augment-cli",
-    })) {
-      previous[key] = process.env[key];
-      process.env[key] = value;
-    }
+    });
   });
 
   afterEach(async () => {
     if (adapter === "live") vi.unstubAllGlobals();
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-    await rm(cwd, { recursive: true, force: true });
+    restoreEnv();
+    await removeFixture();
   });
 
   it("installs Skill Entries at their Pins", async () => {

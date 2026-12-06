@@ -36,6 +36,8 @@ export const add = Command.make(
     return yield* upstream.withSession((session) =>
       Effect.gen(function* () {
         yield* requireInstallForFlags({ install, agents, global, copy });
+        // ADR 0004: reject a Remote Skillset before prompting for a Source.
+        const store = yield* openCommandSkillset({ missing: "create" });
         const prompter: AddPrompter & InstallPrompter = yield* makePrompter(yes);
         const askSource = Effect.filterOrFail(
           prompter.source(),
@@ -43,7 +45,6 @@ export const add = Command.make(
           () => new AddError({ message: usage }),
         );
         let input = Option.isSome(source) ? source.value : yield* askSource;
-        const store = yield* openCommandSkillset({ missing: "create" });
         const pinning = yield* makePinning(session);
         let first = true;
         let pending: Skillset | undefined;

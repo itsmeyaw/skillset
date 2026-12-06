@@ -9,6 +9,10 @@ for (const field of ["name", "source"] as const) {
     ["BEL", "skill\u0007"],
     ["C1", "skill\u009b31m"],
     ["newline", "skill\n"],
+    ["right-to-left override", "safe\u202eexe.evil"],
+    ["bidi isolate", "a\u2066b\u2069"],
+    ["left-to-right mark", "a\u200eb"],
+    ["Arabic letter mark", "a\u061cb"],
     ["empty text", ""],
   ] as const) {
     it.effect(`readSkillset rejects ${field} containing ${description}`, () =>
