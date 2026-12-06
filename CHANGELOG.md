@@ -1,5 +1,63 @@
 # @itsmeyaw/skillset
 
+## 0.4.3
+
+### Patch Changes
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`a434fec`](https://github.com/itsmeyaw/skillset/commit/a434fec2b9538c047dd680f154fc952b7a748c8d) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - `skill add --set <url>` now rejects a Remote Skillset before prompting for a Source.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`8763cfa`](https://github.com/itsmeyaw/skillset/commit/8763cfa6a146d1e40b11be17cc51a924dffa4fbd) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Accept uppercase commit SHAs in `owner/repo#<sha>` and `<url>#<sha>` Sources instead of failing with "Ref not found".
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`6f0eeb0`](https://github.com/itsmeyaw/skillset/commit/6f0eeb0e0cc24b8b750ecb90f4e3fcb61ff120be) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Reject every `<helper>::<address>` Git remote-helper Source, not only `ext::`, so no `git-remote-*` program on PATH is run.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`ff17731`](https://github.com/itsmeyaw/skillset/commit/ff17731402bc609df56865d63698ea4a125fb92a) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Install clones a remote once when several Sources spell the same remote and commit differently.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`900bdd4`](https://github.com/itsmeyaw/skillset/commit/900bdd43e85c7c453fed13ca999dd5a9d461588d) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Install reports skills already written, and the Sources it skipped, when a later Source fails.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`e349545`](https://github.com/itsmeyaw/skillset/commit/e349545fabe1ad6ee23c830155b9dc602b4a5ac9) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - The missing-Skillset hint for `install` now points to `skillset skill add` instead of the deprecated `skillset add`.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`f89dc41`](https://github.com/itsmeyaw/skillset/commit/f89dc41f65ce4447723025befd4c501a29d1d35a) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - An MCP server with an argument and an environment variable of the same name now passes the environment variable to the Agent.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`50896d1`](https://github.com/itsmeyaw/skillset/commit/50896d18729f7f4eb1ed9fa1880c9b76254726ab) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - `mcp add` now names the Registry server and field when a description, default, choice or value has a newline or is empty, instead of failing at the Skillset write. An empty description is ignored.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`b945296`](https://github.com/itsmeyaw/skillset/commit/b9452967c61710eb85cd0b7c9792e97929bca1ec) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - `skillset mcp up` now checks the Registry URL of an existing Entry like `mcp add` does, so credentials in a hand-edited URL are rejected and never printed.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`84348fd`](https://github.com/itsmeyaw/skillset/commit/84348fd33d937f9466c5ba4968627d9d27870727) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - `skillset mcp add` search now stops with an error when a Registry returns 50 pages in a row with no active server, instead of paging forever.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`c2342d7`](https://github.com/itsmeyaw/skillset/commit/c2342d762171fe4cfbe53c09b2a54e6d4386b4bd) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Registry placeholders such as `{token}` that the server does not declare now become inputs instead of reaching the Agent as literal text. One in a header value is a secret input and is written as an env reference.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`84c0051`](https://github.com/itsmeyaw/skillset/commit/84c0051f076bcb6dc77972e2650e5b50aa7da1ce) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - `mcp add --url` now rejects `--env`, which was listed for install but never written for remote servers.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`70f9fac`](https://github.com/itsmeyaw/skillset/commit/70f9fac77a31ad53d57965a0ad22253ed300a4cf) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - `mcp add` now rejects a repeated `--env` or `--header` name instead of saving duplicate inputs.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`cd49209`](https://github.com/itsmeyaw/skillset/commit/cd49209e07c66f42e040cb5040e57f87026a19fd) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - An OCI package now always runs at its reviewed version, even when the Registry identifier already carries a tag or digest.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`4a53ae4`](https://github.com/itsmeyaw/skillset/commit/4a53ae4f7d12b3605ce700c0a64a35e118e10530) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Entry text now rejects bidirectional control characters, so a hostile Skillset cannot disguise a launch command at confirmation.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`178d39f`](https://github.com/itsmeyaw/skillset/commit/178d39fdd93134fb3459d17f688e1e85032997c3) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - `mcp up` now says when an MCP server is already at the latest version instead of printing nothing.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`b945296`](https://github.com/itsmeyaw/skillset/commit/b9452967c61710eb85cd0b7c9792e97929bca1ec) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - `skillset mcp up` keeps a renamed env var on an environment variable input when it renews a Registry Entry.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`6e6116e`](https://github.com/itsmeyaw/skillset/commit/6e6116e7d90fdaa8feee7aaedaf2ec2dbf0a3b75) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Installing MCP servers into an Agent JSON config no longer drops the file's UTF-8 byte order mark.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`2cf4575`](https://github.com/itsmeyaw/skillset/commit/2cf4575a0ec7e4d6ef5e00f0f421299d89f83c54) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Roo Code and Windsurf global MCP files now follow `%APPDATA%` on Windows and `$XDG_CONFIG_HOME` on Linux.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`4732812`](https://github.com/itsmeyaw/skillset/commit/47328127e0e8da6e7fea22a1457caccc1da6dc40) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Skip interactive prompts when stdout is piped, and print the cancel notice to stderr.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`2397e8d`](https://github.com/itsmeyaw/skillset/commit/2397e8da3a2b385470f6915c1e194049cfa716e6) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Run spawned-CLI tests with a clean environment and a timeout.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`3bec019`](https://github.com/itsmeyaw/skillset/commit/3bec019a7a0070b74eee2c5a5a93fadaff5bd161) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Make the git test fixtures ignore the developer's global git config, hooks and commit signing.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`0ea0d28`](https://github.com/itsmeyaw/skillset/commit/0ea0d288d59550751151a638b6e89dc03742efa9) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Bound the polling loop in the held-lock write test so a lock-retry regression fails fast.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`d78c125`](https://github.com/itsmeyaw/skillset/commit/d78c1259e3a611a6cae5f283ad3c088d66b3e287) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Add a test that two concurrent atomic writes from the same read lose no update.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`612cdb5`](https://github.com/itsmeyaw/skillset/commit/612cdb505c6c32abe1d4e42379586eeb86796db6) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - The install scripts now fail with a clear error when the installed `skillset` binary is missing or broken, instead of printing an empty version.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`22d424b`](https://github.com/itsmeyaw/skillset/commit/22d424b4ba198d226c9574a228992ca7a449f976) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - The bash completion hint printed by `install.sh` no longer appends a duplicate block to `~/.bashrc` when run again.
+
+- [#167](https://github.com/itsmeyaw/skillset/pull/167) [`3511b20`](https://github.com/itsmeyaw/skillset/commit/3511b20bf8e26cdccb7dbce1383f6e39ad051d44) Thanks [@itsmeyaw](https://github.com/itsmeyaw)! - Clean `dist` before each build, stop emitting unshipped declarations and source maps, and use an https repository URL.
+
 ## 0.4.2
 
 ### Patch Changes
