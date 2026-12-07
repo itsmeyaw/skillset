@@ -126,7 +126,7 @@
     "release": "changeset publish"
   },
   "dependencies": {
-    "@effect/platform-node": "4.1.4",
+    "@effect/platform-node": "4.2.0",
     "effect": "4.2.0",
     "jsonc-parser": "3.3.1",
     "skills": "1.9.0"
