@@ -56,7 +56,7 @@ export const expandSkillFlags = (
       flush();
       rest = true;
       result.push(token);
-    } else if (token.startsWith("-")) {
+    } else if (token.startsWith("-") && token !== "-") {
       flush();
       hasValue = false;
       const name = token.split("=", 1)[0]!;

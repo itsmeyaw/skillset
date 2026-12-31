@@ -136,6 +136,10 @@ it.each([
     input: ["add", "-s", "alpha", "owner/repo"],
     expected: ["add", "-s", "alpha", "owner/repo"],
   },
+  {
+    input: ["install", "-s", "alpha", "beta", "-", "my-set"],
+    expected: ["install", "-s", "alpha", "-s", "beta", "-s", "-", "my-set"],
+  },
 ])("preserves Skillset and Source arguments: $input", ({ input, expected }) => {
   assert.deepStrictEqual(expandSkillFlags(input), expected);
 });
